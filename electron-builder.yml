@@ -11,6 +11,7 @@ asarUnpack:
   - '**/node_modules/better-sqlite3/**'
 npmRebuild: false
 win:
+  icon: resources/icon.png
   target:
     - target: nsis
       arch: [x64]
@@ -19,6 +20,7 @@ nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
 mac:
+  icon: resources/icon.png
   target:
     - target: dmg
       arch: [arm64, x64]

@@ -116,7 +116,7 @@ describe('BlockId parity between mdast and ProseMirror JSON (S-01)', () => {
   it('maintains full-document blockId parity across all roundtrip golden fixtures', () => {
     const dir = path.resolve('tests/fixtures/roundtrip');
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
-    expect(files.length).toBeGreaterThanOrEqual(3);
+    expect(files.length).toBe(40);
 
     for (const file of files) {
       const raw = fs.readFileSync(path.join(dir, file), 'utf8');

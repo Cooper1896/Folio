@@ -20,6 +20,7 @@
     "postinstall": "node scripts/verify-native.mjs",
     "verify:native": "node scripts/verify-native.mjs",
     "docs:ipc": "node scripts/gen-ipc-docs.mjs",
+    "gen:icon": "node scripts/gen-icon.mjs",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --x64"
   },
