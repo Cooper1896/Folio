@@ -1,0 +1,154 @@
+/* tokens.css: single source of truth grounded in Folio Crisp Light Stitch files */
+:root {
+  /* ---------- Surfaces ---------- */
+  --bg-canvas: #FFFFFF;
+  --bg-sidebar: #F8F9FA;
+  --bg-inspector: #FBFBFD;
+  --bg-glass: rgba(255, 255, 255, 0.94);
+  --blur-popover: 8px;
+  --backdrop-dim: rgba(15, 23, 42, 0.06);
+  --blur-backdrop: 4px;
+
+  /* ---------- Borders ---------- */
+  --border-hairline: rgba(15, 23, 42, 0.06);
+  --border-hairline-strong: rgba(15, 23, 42, 0.09);
+  --border-glass: rgba(15, 23, 42, 0.07);
+
+  /* ---------- Ink & accent ---------- */
+  --text-primary: #111827;
+  --text-secondary: #6B7280;
+  --text-icon: #9CA3AF;
+  --accent-indigo: #4F46E5;
+  --accent-tint: rgba(79, 70, 229, 0.08);
+  --focus-ring: 0 0 0 2px rgba(79, 70, 229, 0.28);
+  --selection-bg: #F4F4FE;
+
+  /* ---------- AI signature ---------- */
+  --ai-gradient: linear-gradient(135deg, rgba(79,70,229,0.35), rgba(14,165,233,0.28), rgba(139,92,246,0.30));
+  --spotlight-bg: rgba(79, 70, 229, 0.09);
+  --spotlight-bg-peak: rgba(79, 70, 229, 0.16);
+  --spotlight-underline: #4F46E5;
+  --dim-opacity: 0.72;
+  --diff-del-bg: #FFF1F2;
+  --diff-del-fg: #9F1239;
+  --diff-ins-bg: #ECFDF5;
+  --diff-ins-fg: #065F46;
+
+  /* ---------- Colour roles as RGB triplets ---------- */
+  --c-sky-tint: 244 244 254;            --c-on-sky-tint: 55 48 163;
+  --c-primary: 79 70 229;               --c-on-primary: 255 255 255;
+  --c-primary-container: 224 231 255;   --c-on-primary-container: 49 46 129;
+  --c-secondary: 16 185 129;            --c-on-secondary: 4 47 46;
+  --c-secondary-container: 236 253 245; --c-on-secondary-container: 6 95 70;
+  --c-tertiary: 217 119 6;              --c-on-tertiary: 28 25 23;
+  --c-tertiary-container: 255 251 235;  --c-on-tertiary-container: 146 64 14;
+  --c-error: 244 63 94;                 --c-on-error: 31 9 16;
+  --c-error-container: 255 241 242;     --c-on-error-container: 159 18 57;
+  --c-background: 255 255 255;          --c-on-background: 17 24 39;
+  --c-surface: 255 255 255;             --c-surface-dim: 241 245 249;
+  --c-surface-bright: 255 255 255;
+  --c-surface-container-lowest: 255 255 255;
+  --c-surface-container-low: 251 251 253;
+  --c-surface-container: 248 249 250;
+  --c-surface-container-high: 241 243 245;
+  --c-surface-container-highest: 229 231 235;
+  --c-on-surface: 17 24 39;             --c-surface-variant: 248 249 250;
+  --c-on-surface-variant: 107 114 128;
+  --c-outline: 156 163 175;             --c-outline-variant: 229 231 235;
+  --c-inverse-surface: 17 24 39;        --c-inverse-on-surface: 255 255 255;
+  --c-inverse-primary: 165 180 252;
+
+  /* ---------- Elevation ---------- */
+  --shadow-ambient: 0 4px 20px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.03);
+  --shadow-lift:    0 8px 24px rgba(15,23,42,0.06), 0 2px 6px rgba(15,23,42,0.04);
+  --shadow-palette: 0 18px 50px rgba(15,23,42,0.10), 0 4px 12px rgba(15,23,42,0.04);
+  --shadow-modal:   0 12px 40px rgba(15,23,42,0.06), 0 2px 8px rgba(15,23,42,0.03);
+
+  /* ---------- Layout ---------- */
+  --tabbar-h: 44px;
+  --statusbar-h: 32px;
+  --sidebar-w: 232px;
+  --inspector-w: 296px;
+  --reading-w: 720px;
+  --spotlight-panel-w: 360px;
+  --spotlight-reading-w: 680px;
+  --split-reading-w: 540px;
+  --daily-rail-w: 320px;
+  --daily-reading-w: 700px;
+  --db-max-w: 1160px;
+  --palette-w: 620px;
+  --settings-w: 900px;
+  --settings-nav-w: 224px;
+  --graph-panel-w: 288px;
+  --row-dense: 32px;
+  --row-tree: 30px;
+  --row-palette: 34px;
+  --mac-traffic-light-inset: 76px;
+  --win-caption-inset: 138px;
+
+  /* ---------- Motion ---------- */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-state: 140ms;
+  --dur-surface: 180ms;
+  --dur-panel: 260ms;
+  --dur-stream: 260ms;
+  --dur-check: 200ms;
+  --dur-dim: 220ms;
+  --dur-spotlight: 600ms;
+  --dur-ai-shimmer: 4s;
+  --dur-halo: 3.6s;
+
+  /* ---------- Typography ---------- */
+  --font-sans: "Inter Variable", "Inter", "Geist", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* ---------- Runtime Adjustable Reading Tokens ---------- */
+  --editor-font-size: 15px;
+  --editor-max-width: 720px;
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0F172A;
+  --bg-sidebar: #1E293B;
+  --bg-inspector: #131C31;
+  --bg-glass: rgba(15, 23, 42, 0.94);
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --accent-indigo: #818CF8;
+  --c-sky-tint: 30 27 75;
+  --c-on-sky-tint: 224 231 255;
+  --c-primary: 129 140 248;
+  --c-on-primary: 30 27 75;
+  --c-primary-container: 55 48 163;
+  --c-on-primary-container: 224 231 255;
+  --c-secondary: 52 211 153;
+  --c-on-secondary: 6 78 59;
+  --c-secondary-container: 6 95 70;
+  --c-on-secondary-container: 209 250 229;
+  --c-tertiary: 251 191 36;
+  --c-on-tertiary: 69 26 3;
+  --c-tertiary-container: 120 53 15;
+  --c-on-tertiary-container: 254 243 199;
+  --c-error: 251 113 133;
+  --c-on-error: 76 5 25;
+  --c-error-container: 136 19 55;
+  --c-on-error-container: 255 228 230;
+  --c-background: 15 23 42;
+  --c-on-background: 248 250 252;
+  --c-surface: 15 23 42;
+  --c-surface-dim: 11 17 32;
+  --c-surface-bright: 30 41 59;
+  --c-surface-container-lowest: 11 17 32;
+  --c-surface-container-low: 19 28 49;
+  --c-surface-container: 30 41 59;
+  --c-surface-container-high: 39 53 73;
+  --c-surface-container-highest: 51 65 85;
+  --c-on-surface: 248 250 252;
+  --c-surface-variant: 30 41 59;
+  --c-on-surface-variant: 148 163 184;
+  --c-outline: 100 116 139;
+  --c-outline-variant: 51 65 85;
+  --c-inverse-surface: 248 250 252;
+  --c-inverse-on-surface: 15 23 42;
+  --c-inverse-primary: 79 70 229;
+}

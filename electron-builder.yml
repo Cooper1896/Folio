@@ -1,0 +1,33 @@
+appId: app.folio.desktop
+productName: Folio
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**/*
+  - sample-vault/**/*
+  - package.json
+asarUnpack:
+  - '**/node_modules/better-sqlite3/**'
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: Folio-${version}-win-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  artifactName: Folio-${version}-mac-${arch}.${ext}
+  hardenedRuntime: true
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  category: public.app-category.productivity
+linux:
+  target:
+    - AppImage
+  category: Office

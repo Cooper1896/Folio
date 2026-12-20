@@ -1,0 +1,84 @@
+id: db_q1_research_roadmap
+name: Q1 Research Roadmap
+source:
+  folders:
+    - "01 Architecture"
+    - "02 Literature"
+    - "03 Roadmap"
+  includeTag: roadmap
+columns:
+  - id: title
+    name: Title
+    type: title
+    width: 260
+  - id: status
+    name: Status
+    type: select
+    property: status
+    width: 140
+    options:
+      - { value: Backlog, tone: neutral }
+      - { value: In Progress, tone: warning }
+      - { value: Review, tone: primary }
+      - { value: Done, tone: success }
+  - id: priority
+    name: Priority
+    type: select
+    property: priority
+    width: 110
+    options:
+      - { value: Urgent, tone: danger }
+      - { value: High, tone: primary }
+      - { value: Medium, tone: warning }
+      - { value: Low, tone: neutral }
+  - id: ai_summary
+    name: AI Summary
+    type: ai_autofill
+    property: ai_summary
+    width: 320
+    aiPrompt: "Summarize this note's core technical contribution in one crisp sentence (max 14 words, no emojis)."
+    autoRefreshOnSave: false
+  - id: progress
+    name: Progress
+    type: progress
+    property: progress
+    width: 120
+  - id: relations
+    name: Relations
+    type: relation
+    property: relations
+    width: 200
+  - id: due
+    name: Due Date
+    type: date
+    property: due
+    width: 130
+views:
+  - id: view_kanban
+    name: Kanban Board
+    type: kanban
+    groupBy: status
+    sort:
+      - { columnId: priority, dir: asc }
+      - { columnId: progress, dir: desc }
+    filter: []
+    cardFields: [relations, ai_summary, progress]
+  - id: view_table
+    name: Table
+    type: table
+    sort:
+      - { columnId: priority, dir: asc }
+    filter: []
+    visibleColumns: [title, ai_summary, status, priority, progress, relations, due]
+  - id: view_calendar
+    name: Calendar
+    type: calendar
+    dateColumn: due
+    filter: []
+  - id: view_gallery
+    name: Gallery
+    type: gallery
+    sort:
+      - { columnId: progress, dir: desc }
+    filter: []
+    excerptLines: 3

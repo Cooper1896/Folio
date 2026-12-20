@@ -1,0 +1,101 @@
+@keyframes ai-border-shimmer {
+  0% { filter: hue-rotate(0deg); }
+  50% { filter: hue-rotate(18deg); }
+  100% { filter: hue-rotate(0deg); }
+}
+
+@keyframes sentence-spotlight-pulse {
+  0% { background-color: var(--spotlight-bg-peak); }
+  100% { background-color: var(--spotlight-bg); }
+}
+
+@keyframes popover-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes stream-reveal {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes caret-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+.skeleton-bar {
+  background: linear-gradient(90deg, #F3F4F6 0%, #FFFFFF 50%, #F3F4F6 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+
+.animate-popover {
+  animation: popover-enter var(--dur-surface) var(--ease-out-expo) forwards;
+}
+
+.stream-chunk {
+  animation: stream-reveal var(--dur-stream) var(--ease-out-expo) forwards;
+}
+
+.stream-caret {
+  display: inline-block;
+  width: 6px;
+  height: 14px;
+  background: var(--accent-indigo);
+  vertical-align: middle;
+  margin-left: 2px;
+  animation: caret-blink 1s steps(2) infinite;
+}
+
+.check-path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  transition: stroke-dashoffset var(--dur-check) var(--ease-out-expo);
+}
+.check-path[data-checked="true"] {
+  stroke-dashoffset: 0;
+}
+
+.kanban-lift {
+  transition: transform var(--dur-state) ease-out, box-shadow var(--dur-state) ease-out;
+}
+.kanban-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lift);
+}
+
+.state-transition {
+  transition:
+    background-color var(--dur-state) ease-out,
+    color var(--dur-state) ease-out,
+    opacity var(--dur-state) ease-out,
+    transform var(--dur-state) ease-out,
+    box-shadow var(--dur-state) ease-out,
+    border-color var(--dur-state) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

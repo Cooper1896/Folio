@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+
+# build output
+out/
+dist/
+release/
+*.tsbuildinfo
+
+# test artifacts
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# stray local logs
+test-err.log
+test-out.log
+*.log
+
+# electron-builder output
+*.blockmap
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# runtime vault state (kept out of the repo; the sample vault is tracked)
+*.corrupt.*
+.folio/tmp/

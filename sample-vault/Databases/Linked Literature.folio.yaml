@@ -1,0 +1,33 @@
+id: db_linked_literature
+name: Linked Literature
+source:
+  folders:
+    - "02 Literature"
+columns:
+  - id: title
+    name: Title
+    type: title
+    width: 240
+  - id: ai_summary
+    name: AI Summary
+    type: ai_autofill
+    property: ai_summary
+    width: 300
+    aiPrompt: "Summarize the key takeaway of this literature note in under 10 words, no emojis."
+    autoRefreshOnSave: false
+  - id: status
+    name: Status
+    type: select
+    property: status
+    width: 120
+    options:
+      - { value: Reading, tone: warning }
+      - { value: Reviewed, tone: success }
+views:
+  - id: view_table
+    name: Table
+    type: table
+    sort:
+      - { columnId: status, dir: asc }
+    filter: []
+    visibleColumns: [title, ai_summary, status]
