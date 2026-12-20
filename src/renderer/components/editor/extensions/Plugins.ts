@@ -1,10 +1,10 @@
 import { Extension } from '@tiptap/core';
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Fragment, Slice, type Node as PmNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import DiffMatchPatch from 'diff-match-patch';
 import { hasCJK } from '@shared/text/cjk';
-import { computeBlockId, normalizeBlockText } from '@shared/markdown/blocks';
+import { computeBlockId, fnv1a32Base36, normalizeBlockText } from '@shared/markdown/blocks';
 import { findInlineTags } from '@shared/markdown/tags';
 import { parseWikiLinkInner } from '@shared/markdown/wikiLink';
 import { parseMarkdownAst } from '@shared/markdown/parse';
@@ -18,11 +18,126 @@ import type { SpotlightPayload } from '@shared/types/ai';
 export interface BlockMapEntry extends IndexedBlockText {
   blockFrom: number;
   blockTo: number;
+  nodeType: string;
+  /** `${nodeType}:${hash}` occurrence key; empty for explicit-anchor blocks. */
+  hashKey: string;
   segments: Array<{ charStart: number; charEnd: number; pmStart: number; pmEnd: number; isText: boolean }>;
 }
 
 export const blockIndexKey = new PluginKey<BlockMapEntry[]>('folioBlockIndex');
 export const BLOCK_INDEX_REBUILD_META = 'folioBlockIndexRebuild';
+
+/** Occurrence key used by computeBlockId for a (nodeType, text) pair. */
+function blockHashKey(nodeType: string, plainText: string): { key: string; idPrefix: string } {
+  const canonical = `${nodeType}\u0000${normalizeBlockText(plainText)}`;
+  const h = fnv1a32Base36(canonical);
+  return { key: `${nodeType}:${h}`, idPrefix: `b_${h}_` };
+}
+
+function collectBlockEntry(
+  node: PmNode,
+  offset: number,
+  seen: Map<string, number>,
+  ordinal: number,
+): BlockMapEntry | null {
+  if (node.type.name === 'horizontalRule') return null;
+
+  const segments: BlockMapEntry['segments'] = [];
+  let flatText = '';
+
+  if (node.type.name === 'image') {
+    const imgText =
+      (node.attrs?.alt ? String(node.attrs.alt) : '') || (node.attrs?.src ? String(node.attrs.src) : '');
+    const { blockId } = computeBlockId('image', normalizeBlockText(imgText), seen);
+    const identity = blockHashKey('image', imgText);
+    return {
+      blockId,
+      ordinal,
+      flatText: imgText,
+      blockFrom: offset,
+      blockTo: offset + node.nodeSize,
+      nodeType: 'image',
+      hashKey: blockId.startsWith(identity.idPrefix) ? identity.key : '',
+      segments: imgText
+        ? [{ charStart: 0, charEnd: imgText.length, pmStart: offset, pmEnd: offset + node.nodeSize, isText: false }]
+        : [],
+    };
+  }
+
+  node.descendants((child, relPos) => {
+    const absPos = offset + 1 + relPos;
+    if (child.isText && child.text) {
+      const start = flatText.length;
+      flatText += child.text;
+      segments.push({
+        charStart: start,
+        charEnd: flatText.length,
+        pmStart: absPos,
+        pmEnd: absPos + child.text.length,
+        isText: true,
+      });
+    } else if (child.type.name === 'wikiLink') {
+      const rawTarget = String(child.attrs.rawTarget ?? '');
+      const alias = child.attrs.alias ? String(child.attrs.alias) : null;
+      const label = parseWikiLinkInner(alias ? `${rawTarget}|${alias}` : rawTarget, false).displayText;
+      const start = flatText.length;
+      flatText += label;
+      segments.push({
+        charStart: start,
+        charEnd: flatText.length,
+        pmStart: absPos,
+        pmEnd: absPos + child.nodeSize,
+        isText: false,
+      });
+      return false;
+    } else if (child.type.name === 'image') {
+      const imgText =
+        (child.attrs?.alt ? String(child.attrs.alt) : '') || (child.attrs?.src ? String(child.attrs?.src) : '');
+      if (imgText) {
+        const start = flatText.length;
+        flatText += imgText;
+        segments.push({
+          charStart: start,
+          charEnd: flatText.length,
+          pmStart: absPos,
+          pmEnd: absPos + child.nodeSize,
+          isText: false,
+        });
+      }
+      return false;
+    } else if (
+      child.type.name === 'noteEmbed' ||
+      child.type.name === 'databaseEmbed' ||
+      child.type.name === 'htmlBlock'
+    ) {
+      return false;
+    } else if (child.type.name === 'hardBreak') {
+      const start = flatText.length;
+      flatText += ' ';
+      segments.push({
+        charStart: start,
+        charEnd: flatText.length,
+        pmStart: absPos,
+        pmEnd: absPos + 1,
+        isText: false,
+      });
+    }
+    return true;
+  });
+
+  const { blockId } = computeBlockId(node.type.name, normalizeBlockText(flatText), seen);
+  const identity = blockHashKey(node.type.name, flatText);
+  return {
+    blockId,
+    ordinal,
+    flatText,
+    blockFrom: offset,
+    blockTo: offset + node.nodeSize,
+    nodeType: node.type.name,
+    hashKey: blockId.startsWith(identity.idPrefix) ? identity.key : '',
+    segments,
+  };
+}
 
 function buildBlockMap(doc: PmNode, leadingH1: string | null = null): BlockMapEntry[] {
   const entries: BlockMapEntry[] = [];
@@ -35,100 +150,113 @@ function buildBlockMap(doc: PmNode, leadingH1: string | null = null): BlockMapEn
   }
 
   doc.forEach((node, offset) => {
-    if (node.type.name === 'horizontalRule') return;
-    const segments: BlockMapEntry['segments'] = [];
-    let flatText = '';
-
-    if (node.type.name === 'image') {
-      const imgText =
-        (node.attrs?.alt ? String(node.attrs.alt) : '') || (node.attrs?.src ? String(node.attrs.src) : '');
-      const { blockId } = computeBlockId('image', normalizeBlockText(imgText), seen);
-      entries.push({
-        blockId,
-        ordinal: ordinal++,
-        flatText: imgText,
-        blockFrom: offset,
-        blockTo: offset + node.nodeSize,
-        segments: imgText
-          ? [{ charStart: 0, charEnd: imgText.length, pmStart: offset, pmEnd: offset + node.nodeSize, isText: false }]
-          : [],
-      });
-      return;
-    }
-
-    node.descendants((child, relPos) => {
-      const absPos = offset + 1 + relPos;
-      if (child.isText && child.text) {
-        const start = flatText.length;
-        flatText += child.text;
-        segments.push({
-          charStart: start,
-          charEnd: flatText.length,
-          pmStart: absPos,
-          pmEnd: absPos + child.text.length,
-          isText: true,
-        });
-      } else if (child.type.name === 'wikiLink') {
-        const rawTarget = String(child.attrs.rawTarget ?? '');
-        const alias = child.attrs.alias ? String(child.attrs.alias) : null;
-        const label = parseWikiLinkInner(alias ? `${rawTarget}|${alias}` : rawTarget, false).displayText;
-        const start = flatText.length;
-        flatText += label;
-        segments.push({
-          charStart: start,
-          charEnd: flatText.length,
-          pmStart: absPos,
-          pmEnd: absPos + child.nodeSize,
-          isText: false,
-        });
-        return false;
-      } else if (child.type.name === 'image') {
-        const imgText =
-          (child.attrs?.alt ? String(child.attrs.alt) : '') || (child.attrs?.src ? String(child.attrs.src) : '');
-        if (imgText) {
-          const start = flatText.length;
-          flatText += imgText;
-          segments.push({
-            charStart: start,
-            charEnd: flatText.length,
-            pmStart: absPos,
-            pmEnd: absPos + child.nodeSize,
-            isText: false,
-          });
-        }
-        return false;
-      } else if (
-        child.type.name === 'noteEmbed' ||
-        child.type.name === 'databaseEmbed' ||
-        child.type.name === 'htmlBlock'
-      ) {
-        return false;
-      } else if (child.type.name === 'hardBreak') {
-        const start = flatText.length;
-        flatText += ' ';
-        segments.push({
-          charStart: start,
-          charEnd: flatText.length,
-          pmStart: absPos,
-          pmEnd: absPos + 1,
-          isText: false,
-        });
-      }
-      return true;
-    });
-
-    const { blockId } = computeBlockId(node.type.name, normalizeBlockText(flatText), seen);
-    entries.push({
-      blockId,
-      ordinal: ordinal++,
-      flatText,
-      blockFrom: offset,
-      blockTo: offset + node.nodeSize,
-      segments,
-    });
+    const entry = collectBlockEntry(node, offset, seen, ordinal);
+    if (!entry) return;
+    entries.push(entry);
+    ordinal++;
   });
 
   return entries;
+}
+
+/** Reconstruct the occurrence counters that apply to entries[0..count). */
+function seenCountsFor(
+  entries: BlockMapEntry[],
+  leadingH1: string | null,
+  count: number,
+): Map<string, number> {
+  const seen = new Map<string, number>();
+  if (leadingH1 !== null) {
+    computeBlockId('heading', normalizeBlockText(leadingH1), seen);
+  }
+  for (let i = 0; i < count && i < entries.length; i++) {
+    const key = entries[i].hashKey;
+    if (!key) continue;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  return seen;
+}
+
+function findChildAtOffset(
+  doc: PmNode,
+  offset: number,
+): { index: number; node: PmNode; offset: number } | null {
+  let index = 0;
+  let found: { index: number; node: PmNode; offset: number } | null = null;
+  doc.forEach((node, nodeOffset) => {
+    if (found) return;
+    if (node.type.name === 'horizontalRule') return;
+    if (nodeOffset === offset) {
+      found = { index, node, offset: nodeOffset };
+      return;
+    }
+    index++;
+  });
+  return found;
+}
+
+function changedDocRange(
+  tr: Transaction,
+): { oldFrom: number; oldTo: number; newFrom: number; newTo: number } | null {
+  if (tr.mapping.maps.length !== 1) return null;
+  let oldFrom = Number.POSITIVE_INFINITY;
+  let oldTo = Number.NEGATIVE_INFINITY;
+  let newFrom = Number.POSITIVE_INFINITY;
+  let newTo = Number.NEGATIVE_INFINITY;
+  tr.mapping.maps[0].forEach((stepOldFrom, stepOldTo, stepNewFrom, stepNewTo) => {
+    oldFrom = Math.min(oldFrom, stepOldFrom);
+    oldTo = Math.max(oldTo, stepOldTo);
+    newFrom = Math.min(newFrom, stepNewFrom);
+    newTo = Math.max(newTo, stepNewTo);
+  });
+  if (!Number.isFinite(oldFrom)) return null;
+  return { oldFrom, oldTo, newFrom, newTo };
+}
+
+/**
+ * Incremental block index update (plan WS-D.4').
+ * Only the block that contains the edit is rebuilt; every other entry is reused.
+ */
+function updateBlockMap(
+  prev: BlockMapEntry[],
+  tr: Transaction,
+  oldState: EditorState,
+  newState: EditorState,
+  leadingH1: string | null,
+): BlockMapEntry[] {
+  const fallback = () => buildBlockMap(newState.doc, leadingH1);
+  const range = changedDocRange(tr);
+  if (!range) return fallback();
+  if (oldState.doc.childCount !== newState.doc.childCount) return fallback();
+
+  const index = prev.findIndex(
+    (entry) => range.oldFrom > entry.blockFrom && range.oldTo < entry.blockTo,
+  );
+  if (index === -1) return fallback();
+
+  const newBlockFrom = tr.mapping.map(prev[index].blockFrom, 1);
+  const target = findChildAtOffset(newState.doc, newBlockFrom);
+  if (!target || target.index !== index) return fallback();
+  if (!(range.newFrom > target.offset && range.newTo < target.offset + target.node.nodeSize)) {
+    return fallback();
+  }
+
+  const seenBefore = seenCountsFor(prev, leadingH1, index);
+  const seenAfter = new Map(seenBefore);
+  const rebuilt = collectBlockEntry(target.node, target.offset, seenAfter, prev[index].ordinal);
+  if (!rebuilt) return fallback();
+
+  // Occurrence counters of keys that also appear further down would shift the
+  // trailing block ids, so the whole map has to be rebuilt in that case.
+  for (let i = index + 1; i < prev.length; i++) {
+    const key = prev[i].hashKey;
+    if (!key) continue;
+    if ((seenBefore.get(key) ?? 0) !== (seenAfter.get(key) ?? 0)) return fallback();
+  }
+
+  const next = prev.slice();
+  next[index] = rebuilt;
+  return next;
 }
 
 export function charOffsetToPmPos(entry: BlockMapEntry, charOffset: number, side: 'start' | 'end'): number {
@@ -156,13 +284,14 @@ export const BlockIndexExtension = Extension.create<unknown, { leadingH1: string
         key: blockIndexKey,
         state: {
           init: (_cfg, state) => buildBlockMap(state.doc, storage.leadingH1),
-          apply: (tr, prev, _old, newState) => {
+          apply: (tr, prev, oldState, newState) => {
             const rebuildMeta = tr.getMeta(BLOCK_INDEX_REBUILD_META) as string | null | undefined;
             if (rebuildMeta !== undefined) {
               storage.leadingH1 = rebuildMeta;
               return buildBlockMap(newState.doc, storage.leadingH1);
             }
-            return tr.docChanged ? buildBlockMap(newState.doc, storage.leadingH1) : prev;
+            if (!tr.docChanged) return prev;
+            return updateBlockMap(prev, tr, oldState, newState, storage.leadingH1);
           },
         },
       }),
@@ -595,10 +724,15 @@ export const InlineDiffExtension = Extension.create({
 export const TagDecorationExtension = Extension.create({
   name: 'folioTagDecoration',
   addProseMirrorPlugins() {
+    // The decoration set only depends on the document, so it is reused until the
+    // document object actually changes (selection-only transactions keep it).
+    let cachedDoc: PmNode | null = null;
+    let cachedSet: DecorationSet = DecorationSet.empty;
     return [
       new Plugin({
         props: {
           decorations(state) {
+            if (state.doc === cachedDoc) return cachedSet;
             const decos: Decoration[] = [];
             state.doc.descendants((node, pos) => {
               if (node.type.name === 'codeBlock' || node.type.name === 'heading') return false;
@@ -615,7 +749,9 @@ export const TagDecorationExtension = Extension.create({
               }
               return true;
             });
-            return DecorationSet.create(state.doc, decos);
+            cachedDoc = state.doc;
+            cachedSet = DecorationSet.create(state.doc, decos);
+            return cachedSet;
           },
         },
       }),

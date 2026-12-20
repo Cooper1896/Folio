@@ -95,7 +95,7 @@ export interface AIStreamEmitter {
 
 export class AIService {
   private abortControllers = new Map<string, AbortController>();
-  private embedQueue = new PQueue({ concurrency: 1 });
+  private embedQueue = new PQueue({ concurrency: 2 });
   private autofillQueue = new PQueue({ concurrency: 2 });
   private vaultGeneration = 0;
   private lastError: string | undefined;

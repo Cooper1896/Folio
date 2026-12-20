@@ -253,24 +253,57 @@ export class VaultManager {
 
   async getTree(): Promise<VaultTreeNode[]> {
     const root = this.requireRoot();
-    const files = await walkVaultFiles(root);
     const db = this.index.getReadDb();
-    const metaRows = db
-      .prepare('SELECT path_key, title, is_pinned, is_daily, has_conflict_sibling, updated_at FROM notes')
-      .all() as Array<{
-      path_key: string;
-      title: string;
-      is_pinned: number;
-      is_daily: number;
-      has_conflict_sibling: number;
-      updated_at: string;
-    }>;
-    const metaMap = new Map(metaRows.map((r) => [r.path_key, r]));
-    const dbRows = db.prepare('SELECT path_key, name FROM databases').all() as Array<{
-      path_key: string;
-      name: string;
-    }>;
+
+    const readIndexEntries = () => {
+      const noteRows = db
+        .prepare(
+          'SELECT path_key, rel_path, title, is_pinned, is_daily, has_conflict_sibling, updated_at FROM notes',
+        )
+        .all() as Array<{
+        path_key: string;
+        rel_path: string;
+        title: string;
+        is_pinned: number;
+        is_daily: number;
+        has_conflict_sibling: number;
+        updated_at: string;
+      }>;
+      const dbRows = db
+        .prepare('SELECT path_key, rel_path, name FROM databases')
+        .all() as Array<{ path_key: string; rel_path: string; name: string }>;
+      return { noteRows, dbRows };
+    };
+
+    // The index mirrors the file-system walk (reconcileAll indexes notes and
+    // databases from the same discovery pass), so the tree is built from the
+    // index instead of re-scanning the whole vault on every call.
+    let { noteRows, dbRows } = readIndexEntries();
+    if (noteRows.length === 0 && dbRows.length === 0) {
+      // The index does not cover the vault yet — fall back to the file-system
+      // walk so files that exist on disk are never missing from the tree.
+      const files = await walkVaultFiles(root);
+      if (files.length > 0) {
+        await this.index.reconcileAll(false);
+        ({ noteRows, dbRows } = readIndexEntries());
+      }
+      if (noteRows.length === 0 && dbRows.length === 0) return [];
+    }
+
+    const metaMap = new Map(noteRows.map((r) => [r.path_key, r]));
     const dbNameMap = new Map(dbRows.map((r) => [r.path_key, r.name]));
+    const files: Array<{ relPath: string; pathKey: string; entryKind: 'note' | 'database' }> = [
+      ...noteRows.map((r) => ({
+        relPath: r.rel_path,
+        pathKey: r.path_key,
+        entryKind: 'note' as const,
+      })),
+      ...dbRows.map((r) => ({
+        relPath: r.rel_path,
+        pathKey: r.path_key,
+        entryKind: 'database' as const,
+      })),
+    ];
 
     const rootChildren: VaultTreeNode[] = [];
     const folderMap = new Map<string, VaultTreeNode>();

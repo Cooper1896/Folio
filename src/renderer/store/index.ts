@@ -835,10 +835,15 @@ export const useFolioStore = create<FolioState>()(
             context: s.docsByPath[relPath]?.context ?? null,
             scrollTop: s.docsByPath[relPath]?.scrollTop ?? 0,
           };
-          s.mountedEditorLru = [relPath, ...s.mountedEditorLru.filter((p) => p !== relPath)].slice(
-            0,
-            MOUNTED_EDITOR_LRU_CAP,
-          );
+          // §6.5.4 keep-alive: a background tab must not occupy one of the 5 slots.
+          // Only the note that is currently on screen becomes a keep-alive candidate.
+          const activeTab = s.tabs.find((t) => t.id === s.activeTabId);
+          if (activeTab?.targetPath === relPath) {
+            s.mountedEditorLru = [relPath, ...s.mountedEditorLru.filter((p) => p !== relPath)].slice(
+              0,
+              MOUNTED_EDITOR_LRU_CAP,
+            );
+          }
           for (const t of s.tabs) {
             if (t.targetPath === relPath && (t.kind === 'note' || t.kind === 'spotlight')) {
               t.title = doc.title;

@@ -99,24 +99,22 @@ function HitRow({
       onMouseEnter={onHover}
       onClick={onClick}
       className={cn(
-        'w-full px-2 py-1.5 rounded-DEFAULT flex items-center justify-between gap-2 text-left state-transition',
+        'w-full h-[34px] px-2 rounded-DEFAULT flex items-center justify-between gap-2 text-left state-transition',
         selected ? 'bg-sky-tint text-on-sky-tint' : 'text-on-surface hover:bg-surface-container',
       )}
     >
-      <span className="flex items-start gap-2 min-w-0 flex-1">
+      <span className="flex items-center gap-2 min-w-0 flex-1">
         {hit.kind === 'database' ? (
-          <Table2 size={14} strokeWidth={1.5} className="shrink-0 mt-0.5" />
+          <Table2 size={14} strokeWidth={1.5} className="shrink-0" />
         ) : (
-          <FileText size={14} strokeWidth={1.5} className="shrink-0 mt-0.5" />
+          <FileText size={14} strokeWidth={1.5} className="shrink-0" />
         )}
-        <span className="flex flex-col min-w-0 flex-1">
-          <span className="font-label text-label-lg truncate">{hit.title}</span>
-          {hit.snippetHtml && (
-            <span className="font-body text-label-sm text-on-surface-variant truncate">
-              {renderHighlightedSnippet(hit.snippetHtml)}
-            </span>
-          )}
-        </span>
+        <span className="font-label text-label-lg truncate shrink-0 max-w-[50%]">{hit.title}</span>
+        {hit.snippetHtml && (
+          <span className="font-body text-label-sm text-on-surface-variant truncate flex-1 min-w-0">
+            {renderHighlightedSnippet(hit.snippetHtml)}
+          </span>
+        )}
       </span>
       {selected && <CornerDownLeft size={13} strokeWidth={1.5} className="shrink-0" />}
     </button>
@@ -141,7 +139,7 @@ function VirtualizedHitsList({
   const virtualizer = useVirtualizer({
     count: hits.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 48,
+    estimateSize: () => 34,
     overscan: 10,
   });
 
