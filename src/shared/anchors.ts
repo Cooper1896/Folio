@@ -1,4 +1,7 @@
+import DiffMatchPatch from 'diff-match-patch';
 import type { TextQuoteAnchor } from './types/ai';
+import { hasCJK } from './text/cjk';
+import { segmentSentences } from './text/sentences';
 
 export interface IndexedBlockText {
   blockId: string;
@@ -14,6 +17,16 @@ export interface ResolvedAnchorMatch {
   tier: 'exact-block' | 'exact-cross-block' | 'fuzzy';
   score: number;
 }
+
+/** Plan §5.4.2 — Tier 3 uses diff-match-patch with Match_Threshold 0.35. */
+const dmp = new DiffMatchPatch();
+dmp.Match_Threshold = 0.35;
+
+/** Minimum normalized similarity for a fuzzy anchor to be accepted (plan §5.4.2). */
+export const FUZZY_MATCH_THRESHOLD = 0.82;
+
+const WORD_CHAR_RE = /[\p{L}\p{N}_'\u2019]/u;
+const WHITESPACE_RE = /\s/;
 
 function commonSuffixLen(a: string, b: string): number {
   let i = a.length - 1;
@@ -88,6 +101,76 @@ function levenshteinSimilarity(a: string, b: string): number {
   return 1 - prev[lb] / maxLen;
 }
 
+/**
+ * Locate approximate occurrences of `pattern` inside `text`.
+ *
+ * Plan §5.4.2 asks for `diff_match_patch.match_main(block.flatText, quoteText, 0)`.
+ * The bundled diff-match-patch bitap search encodes the pattern into a 32-bit mask
+ * (`Match_MaxBits`), so patterns longer than 32 characters throw "Pattern too long".
+ * The quote head is therefore used as the bitap probe and the location is swept
+ * across the block; the full quote is still scored with normalized Levenshtein.
+ */
+function findApproximateMatch(text: string, pattern: string): number[] {
+  const probe = pattern.slice(0, dmp.Match_MaxBits);
+  if (!probe) return [];
+
+  const step = Math.max(1, Math.floor(dmp.Match_Distance / 2));
+  const locations: number[] = [0];
+  for (let loc = step; loc < text.length; loc += step) locations.push(loc);
+  locations.push(text.length);
+
+  const starts: number[] = [];
+  for (const loc of locations) {
+    let raw: unknown;
+    try {
+      raw = dmp.match_main(text, probe, loc);
+    } catch {
+      return starts;
+    }
+    if (Array.isArray(raw)) {
+      const [start, end] = raw as number[];
+      if (start >= 0 && end > start) starts.push(start);
+      continue;
+    }
+    const start = raw as number;
+    if (typeof start === 'number' && start >= 0) starts.push(start);
+  }
+  return starts;
+}
+
+/** Expand a matched range outward until it sits on word boundaries (Latin scripts). */
+function snapToWordBoundary(
+  text: string,
+  from: number,
+  to: number,
+): { charFrom: number; charTo: number } {
+  let start = from;
+  let end = to;
+  while (start < end && WHITESPACE_RE.test(text[start])) start++;
+  while (end > start && WHITESPACE_RE.test(text[end - 1])) end--;
+  if (start >= end) return { charFrom: from, charTo: to };
+  while (start > 0 && WORD_CHAR_RE.test(text[start - 1])) start--;
+  while (end < text.length && WORD_CHAR_RE.test(text[end])) end++;
+  return { charFrom: start, charTo: end };
+}
+
+/** Expand a matched range outward to the enclosing sentence (CJK scripts, plan §5.4.2). */
+function snapToSentenceBoundary(
+  text: string,
+  from: number,
+  to: number,
+): { charFrom: number; charTo: number } {
+  const spans = segmentSentences(text);
+  if (spans.length === 0) return { charFrom: from, charTo: to };
+  const mid = (from + to) / 2;
+  for (const span of spans) {
+    if (mid >= span.start && mid <= span.end) {
+      return { charFrom: span.start, charTo: span.end };
+    }
+  }
+  return { charFrom: from, charTo: to };
+}
+
 function fuzzySearchBlock(
   block: IndexedBlockText,
   quote: string,
@@ -96,35 +179,33 @@ function fuzzySearchBlock(
   const qLen = quote.length;
   if (!hay || !qLen || qLen > 600) return null;
 
-  const anchorPrefix = quote.slice(0, Math.min(12, qLen)).toLowerCase();
-  const hayLower = hay.toLowerCase();
-  const candidateStarts = new Set<number>();
+  const candidates = findApproximateMatch(hay, quote);
+  if (candidates.length === 0) return null;
 
-  let searchFrom = 0;
-  while (searchFrom < hayLower.length) {
-    const idx = hayLower.indexOf(anchorPrefix.slice(0, Math.min(6, anchorPrefix.length)), searchFrom);
-    if (idx === -1) break;
-    candidateStarts.add(Math.max(0, idx - 2));
-    searchFrom = idx + 1;
-    if (candidateStarts.size >= 24) break;
-  }
-
-  if (candidateStarts.size === 0 && hay.length <= qLen * 2.5) {
-    for (let i = 0; i <= Math.max(0, hay.length - Math.floor(qLen * 0.8)); i += Math.max(1, Math.floor(qLen * 0.1))) {
-      candidateStarts.add(i);
+  let best: { start: number; end: number; score: number } | null = null;
+  for (const anchorStart of candidates) {
+    // The edited region can shift the true window by a few characters, so probe a
+    // small neighbourhood and keep the best normalized-Levenshtein window.
+    for (let offset = -8; offset <= 8; offset++) {
+      const start = anchorStart + offset;
+      if (start < 0 || start + qLen > hay.length) continue;
+      const candidate = hay.slice(start, start + qLen);
+      const score = levenshteinSimilarity(candidate.toLowerCase(), quote.toLowerCase());
+      if (score < FUZZY_MATCH_THRESHOLD) continue;
+      if (!best || score > best.score) {
+        best = { start, end: start + qLen, score };
+      }
     }
   }
+  if (!best) return null;
 
-  let best: { charFrom: number; charTo: number; score: number } | null = null;
-  for (const start of candidateStarts) {
-    const end = Math.min(hay.length, start + qLen);
-    const slice = hay.slice(start, end);
-    const score = levenshteinSimilarity(slice.toLowerCase(), quote.toLowerCase());
-    if (score >= 0.82 && (!best || score > best.score)) {
-      best = { charFrom: start, charTo: end, score };
-    }
-  }
-  return best;
+  const matched = hay.slice(best.start, best.end);
+  const snapped =
+    hasCJK(matched) || hasCJK(quote)
+      ? snapToSentenceBoundary(hay, best.start, best.end)
+      : snapToWordBoundary(hay, best.start, best.end);
+
+  return { charFrom: snapped.charFrom, charTo: snapped.charTo, score: best.score };
 }
 
 export function resolveAnchor(
@@ -171,7 +252,7 @@ export function resolveAnchor(
   }
   if (bestCross) return bestCross;
 
-  // Tier 3: Fuzzy match >= 0.82 similarity
+  // Tier 3: Fuzzy match (diff-match-patch) with normalized similarity >= 0.82
   let bestFuzzy: ResolvedAnchorMatch | null = null;
   for (const block of blocks) {
     const hit = fuzzySearchBlock(block, quote);

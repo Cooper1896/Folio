@@ -176,7 +176,14 @@ export function assembleContext(
     return { contextXml: xmlBlocks.join('\n\n'), sources };
   }
 
+  // Plan §5.1.3 — scope token budgets.
+  //   @Current Note only            -> 8,500
+  //   @Current Note + @Linked Notes -> current 5,000 + linked 3,500
+  //   @Whole Vault + @Current Note  -> current 3,500 + vault 5,000
+  //   @Whole Vault alone            -> vault 6,500
   const currentBudget = scopes.has('vault') ? 3500 : scopes.has('linked') ? 5000 : 8500;
+  const linkedBudget = 3500;
+  const vaultBudget = scopes.has('current') ? 5000 : 6500;
   const queryText = opts.activeAnchor
     ? `${opts.prompt} ${opts.activeAnchor.quoteText}`
     : opts.prompt;
@@ -272,8 +279,12 @@ export function assembleContext(
         limit: 8,
         maxPerNote: 3,
       });
+      let remaining = linkedBudget;
       for (const c of chunks) {
-        pushSource(c.noteRelPath, c.noteTitle, c.text, {
+        if (remaining <= 32) break;
+        const text = truncateToTokens(c.text, remaining);
+        remaining -= estimateTokens(text);
+        pushSource(c.noteRelPath, c.noteTitle, text, {
           headingPath: c.headingPath,
           blockId: c.blockIds[0],
         });
@@ -289,9 +300,13 @@ export function assembleContext(
       limit: 10,
       maxPerNote: 3,
     });
+    let remaining = vaultBudget;
     for (const c of chunks) {
       if (currentKey && c.notePathKey === currentKey && scopes.has('current')) continue;
-      pushSource(c.noteRelPath, c.noteTitle, c.text, {
+      if (remaining <= 32) break;
+      const text = truncateToTokens(c.text, remaining);
+      remaining -= estimateTokens(text);
+      pushSource(c.noteRelPath, c.noteTitle, text, {
         headingPath: c.headingPath,
         blockId: c.blockIds[0],
       });

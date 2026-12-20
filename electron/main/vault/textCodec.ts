@@ -26,10 +26,18 @@ export function decodeTextBuffer(buf: Buffer): DecodedText {
 
 export function encodeTextBuffer(
   text: string,
-  opts: { eol: EolStyle; hasBom: boolean; preserveTrailingNewline?: boolean },
+  opts: {
+    eol: EolStyle;
+    hasBom: boolean;
+    preserveTrailingNewline?: boolean;
+    /** Strip every trailing newline (used to keep files that had none byte-identical). */
+    stripTrailingNewline?: boolean;
+  },
 ): Buffer {
   let normalized = text.replace(/\r\n/g, '\n');
-  if (opts.preserveTrailingNewline && normalized.length > 0 && !normalized.endsWith('\n')) {
+  if (opts.stripTrailingNewline) {
+    normalized = normalized.replace(/\n+$/, '');
+  } else if (opts.preserveTrailingNewline && normalized.length > 0 && !normalized.endsWith('\n')) {
     normalized += '\n';
   }
   const withEol = opts.eol === 'CRLF' ? normalized.replace(/\n/g, '\r\n') : normalized;

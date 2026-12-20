@@ -37,11 +37,11 @@ let currentWidth = 1000;
 let currentHeight = 700;
 
 function chargeStrength(repelForce: number): number {
-  return -180 - (repelForce / 100) * 420;
+  return -120 - (repelForce / 100) * 360;
 }
 
 function collideRadius(d: WorkerNode, nodeScale: number): number {
-  return Math.min(14, Math.max(6, 5 + Math.sqrt(d.degree) * 2.2)) * nodeScale + 22;
+  return Math.min(14, Math.max(6, 5 + Math.sqrt(d.degree) * 2.2)) * nodeScale + 8;
 }
 
 function emitCoords(done: boolean): void {
@@ -84,8 +84,8 @@ self.onmessage = (ev: MessageEvent<WorkerInMessage>) => {
     .force(
       'link',
       forceLink<WorkerNode, WorkerEdge>(edges)
-        .distance((d) => (d.kind === 'semantic' ? 150 : 122))
-        .strength((d) => (d.kind === 'semantic' ? 0.22 : 0.7)),
+        .distance((d) => (d.kind === 'semantic' ? 130 : 88))
+        .strength((d) => (d.kind === 'semantic' ? 0.22 : 0.75)),
     )
     .force('charge', forceManyBody().strength(chargeStrength(repelForce)))
     .force(
@@ -93,10 +93,10 @@ self.onmessage = (ev: MessageEvent<WorkerInMessage>) => {
       forceCollide<WorkerNode>().radius((d) => collideRadius(d, nodeScale)),
     )
     .force('center', forceCenter(width / 2, height / 2))
-    .force('radial', forceRadial(220, width / 2, height / 2).strength(0.05))
+    .force('radial', forceRadial(220, width / 2, height / 2).strength(0.04))
     .alphaDecay(0.032)
     .on('tick', () => {
-      emitCoords((sim?.alpha() ?? 0) < 0.008);
+      emitCoords((sim?.alpha() ?? 0) < 0.005);
     })
     .on('end', () => {
       emitCoords(true);

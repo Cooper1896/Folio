@@ -459,6 +459,7 @@ export class VaultManager {
         eol: diskDecoded.eol,
         hasBom: diskDecoded.hasBom,
         preserveTrailingNewline: diskDecoded.hasTrailingNewline,
+        stripTrailingNewline: !diskDecoded.hasTrailingNewline,
       });
       const newHash = sha256Hex(outBuf);
       this.selfWrites.register(pathKey, newHash);
@@ -483,7 +484,8 @@ export class VaultManager {
     const outBuf = encodeTextBuffer(fullText, {
       eol: diskDecoded.eol,
       hasBom: diskDecoded.hasBom,
-      preserveTrailingNewline: true,
+      preserveTrailingNewline: diskDecoded.hasTrailingNewline,
+      stripTrailingNewline: !diskDecoded.hasTrailingNewline,
     });
     const newHash = sha256Hex(outBuf);
     this.selfWrites.register(pathKey, newHash);
@@ -515,7 +517,8 @@ export class VaultManager {
       const outBuf = encodeTextBuffer(fullText, {
         eol: decoded.eol,
         hasBom: decoded.hasBom,
-        preserveTrailingNewline: true,
+        preserveTrailingNewline: decoded.hasTrailingNewline,
+        stripTrailingNewline: !decoded.hasTrailingNewline,
       });
       const newHash = sha256Hex(outBuf);
       this.selfWrites.register(pathKey, newHash);
@@ -753,6 +756,7 @@ export class VaultManager {
             eol: decodedRenamed.eol,
             hasBom: decodedRenamed.hasBom,
             preserveTrailingNewline: decodedRenamed.hasTrailingNewline,
+            stripTrailingNewline: !decodedRenamed.hasTrailingNewline,
           });
           const updatedHash = sha256Hex(buf);
           this.selfWrites.register(newKey, updatedHash);
@@ -796,6 +800,7 @@ export class VaultManager {
                     eol: decoded.eol,
                     hasBom: decoded.hasBom,
                     preserveTrailingNewline: decoded.hasTrailingNewline,
+                    stripTrailingNewline: !decoded.hasTrailingNewline,
                   });
                   const outHash = sha256Hex(outBuf);
                   this.selfWrites.register(targetPathKey, outHash);

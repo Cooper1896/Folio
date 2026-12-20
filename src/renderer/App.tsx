@@ -119,6 +119,9 @@ export function App() {
           void st.dismissSpotlight('dismissed');
         } else if (st.focusMode) {
           st.setFocusMode(false);
+        } else if (st.tabs.find((t) => t.id === st.activeTabId)?.kind === 'split') {
+          // §6.4 escape stack layer (5): exit Split Focus Mode.
+          if (st.activeTabId) void st.closeTab(st.activeTabId);
         }
       }
     };

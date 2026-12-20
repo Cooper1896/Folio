@@ -578,7 +578,14 @@ export function NoteEditor({
     onUpdate: ({ editor: ed, transaction }) => {
       if (readOnly || !transaction.docChanged) return;
       const composing = (ed.storage as unknown as { folioImeGuard?: { composing: boolean } }).folioImeGuard?.composing;
-      if (composing) return;
+      if (composing) {
+        // Pause the pending autosave while the IME candidate is still open.
+        if (saveTimerRef.current) {
+          window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        return;
+      }
       const md = buildMarkdown(ed);
       lastSyncedBodyRef.current = md;
       const initialBody = useFolioStore.getState().docsByPath[relPath]?.doc.bodyMarkdown ?? '';
@@ -830,6 +837,31 @@ export function NoteEditor({
     }
     clearPendingSpotlightApply();
   }, [editor, isActive, relPath, pendingSpotlightApply, clearPendingSpotlightApply, dismissSpotlight]);
+
+  // Restart the paused autosave once the IME candidate has been committed.
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom;
+    const onCompositionEnd = () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      const ed = editorRef.current;
+      if (!ed || readOnly) return;
+      const md = buildMarkdown(ed);
+      lastSyncedBodyRef.current = md;
+      const initialBody = useFolioStore.getState().docsByPath[relPath]?.doc.bodyMarkdown ?? '';
+      if (md.trim() === initialBody.trim()) return;
+      markDirty(relPath, md, countWords(md));
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        void flushSave(relPath);
+      }, AUTOSAVE_DEBOUNCE_MS);
+    };
+    dom.addEventListener('compositionend', onCompositionEnd);
+    return () => dom.removeEventListener('compositionend', onCompositionEnd);
+  }, [editor, readOnly, relPath, flushSave, markDirty]);
 
   // Handle Cmd/Ctrl+J contextual trigger from global shortcut listener (gated on isActive!)
   useEffect(() => {

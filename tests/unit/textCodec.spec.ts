@@ -35,4 +35,29 @@ describe('textCodec UTF-8 BOM and CRLF/LF preservation', () => {
     expect(a.toString('utf8')).toBe('Hello\n');
     expect(b.toString('utf8')).toBe('Hello\n');
   });
+
+  it('keeps a note without a trailing newline byte-identical after an edit (C-7)', () => {
+    const disk = Buffer.from('# Title\n\nNo trailing newline here', 'utf8');
+    const decoded = decodeTextBuffer(disk);
+    expect(decoded.hasTrailingNewline).toBe(false);
+
+    const edited = decoded.text.replace('here', 'there');
+    const reEncoded = encodeTextBuffer(edited, {
+      eol: decoded.eol,
+      hasBom: decoded.hasBom,
+      preserveTrailingNewline: decoded.hasTrailingNewline,
+      stripTrailingNewline: !decoded.hasTrailingNewline,
+    });
+    expect(reEncoded.toString('utf8')).toBe('# Title\n\nNo trailing newline there');
+    expect(reEncoded.toString('utf8').endsWith('\n')).toBe(false);
+  });
+
+  it('strips every trailing newline when stripTrailingNewline is set', () => {
+    const out = encodeTextBuffer('Body\n\n\n', {
+      eol: 'LF',
+      hasBom: false,
+      stripTrailingNewline: true,
+    });
+    expect(out.toString('utf8')).toBe('Body');
+  });
 });

@@ -3,6 +3,7 @@ import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Fragment, Slice, type Node as PmNode } from '@tiptap/pm/model';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import DiffMatchPatch from 'diff-match-patch';
+import { hasCJK } from '@shared/text/cjk';
 import { computeBlockId, normalizeBlockText } from '@shared/markdown/blocks';
 import { findInlineTags } from '@shared/markdown/tags';
 import { parseWikiLinkInner } from '@shared/markdown/wikiLink';
@@ -190,6 +191,18 @@ export interface SpotlightPluginState {
 export const spotlightKey = new PluginKey<SpotlightPluginState>('folioSpotlight');
 export const SPOTLIGHT_META = 'folioSpotlightMeta';
 
+/** 1-based ordinal of the top-level content block that starts at `blockFrom`. */
+function paragraphOrdinalOf(doc: PmNode, blockFrom: number): number {
+  let ordinal = 0;
+  let result = 1;
+  doc.forEach((node, offset) => {
+    if (node.type.name === 'horizontalRule') return;
+    ordinal++;
+    if (offset === blockFrom) result = ordinal;
+  });
+  return result;
+}
+
 function buildSpotlightDecorations(
   doc: PmNode,
   activeBlockFrom: number,
@@ -211,6 +224,7 @@ function buildSpotlightDecorations(
     Decoration.node(activeBlockFrom, activeBlockTo, {
       class: 'pm-spotlight-active-block',
       'data-focus-label': focusLabel,
+      'data-block-para': `Para ${paragraphOrdinalOf(doc, activeBlockFrom)}`,
     }),
   );
 
@@ -361,6 +375,58 @@ export const INLINE_DIFF_META = 'folioInlineDiffMeta';
 
 const dmp = new DiffMatchPatch();
 
+type DiffHunk = [number, string];
+
+/** Word / whitespace / single-punctuation tokens (Latin scripts). */
+const DIFF_TOKEN_RE = /\s+|[A-Za-z0-9]+(?:['\u2019-][A-Za-z0-9]+)*|[^\sA-Za-z0-9]/g;
+const DIFF_TOKEN_BASE = 0xe000;
+const DIFF_TOKEN_LIMIT = 0xf8ff;
+
+function tokenizeDiff(text: string): string[] {
+  return text.match(DIFF_TOKEN_RE) ?? [];
+}
+
+/**
+ * Word-level diff hunks for Latin text (plan §5.5.2).
+ *
+ * The tokens are encoded to single characters and diffed as characters, so a
+ * hunk never cuts a word in half. CJK text has no whitespace word boundaries
+ * and falls back to the character-level diff.
+ */
+function computeDiffHunks(original: string, replacement: string): DiffHunk[] {
+  if (!hasCJK(original) && !hasCJK(replacement)) {
+    const mapping = new Map<string, string>();
+    const encode = (tokens: string[]): string => {
+      let out = '';
+      for (const token of tokens) {
+        let code = mapping.get(token);
+        if (code === undefined) {
+          if (mapping.size >= DIFF_TOKEN_LIMIT - DIFF_TOKEN_BASE) return '';
+          code = String.fromCharCode(DIFF_TOKEN_BASE + mapping.size);
+          mapping.set(token, code);
+        }
+        out += code;
+      }
+      return out;
+    };
+    const encodedOriginal = encode(tokenizeDiff(original));
+    const encodedReplacement = encode(tokenizeDiff(replacement));
+    if (encodedOriginal && encodedReplacement) {
+      const diffs = dmp.diff_main(encodedOriginal, encodedReplacement);
+      dmp.diff_cleanupSemantic(diffs);
+      return diffs.map(([op, text]) => [
+        op,
+        Array.from(text)
+          .map((ch) => mapping.get(ch) ?? ch)
+          .join(''),
+      ]);
+    }
+  }
+  const diffs = dmp.diff_main(original, replacement);
+  dmp.diff_cleanupSemantic(diffs);
+  return diffs.map(([op, text]) => [op, text] as DiffHunk);
+}
+
 interface DiffSegment {
   charStart: number;
   charEnd: number;
@@ -466,8 +532,7 @@ function buildDiffDecorations(doc: PmNode, meta: InlineDiffMeta): DecorationSet 
   const from = Math.max(0, Math.min(meta.from, doc.content.size));
   const to = Math.max(from, Math.min(meta.to, doc.content.size));
   const { text: original, segments } = buildDiffSegmentMap(doc, from, to);
-  const diffs = dmp.diff_main(original, meta.replacement);
-  dmp.diff_cleanupSemantic(diffs);
+  const diffs = computeDiffHunks(original, meta.replacement);
 
   const decos: Decoration[] = [];
   let charCursor = 0;
@@ -581,6 +646,11 @@ export const ImeGuardExtension = Extension.create<
           handleDOMEvents: {
             compositionstart() {
               storage.composing = true;
+              return false;
+            },
+            compositionupdate() {
+              storage.composing = true;
+              storage.lastCompositionEndAt = performance.now();
               return false;
             },
             compositionend() {

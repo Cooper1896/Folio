@@ -72,7 +72,6 @@ export class VaultWatcher {
       ) {
         return true;
       }
-      if (rel.startsWith('.folio/')) return true;
       return false;
     };
 
