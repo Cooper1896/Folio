@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link2, Send, Sparkle, Square } from 'lucide-react';
 import type { AIScopeKind } from '@shared/types/ai';
 import type { UnlinkedMention } from '@shared/types/index';
@@ -77,6 +77,18 @@ function patchUnlinkedMention(body: string, title: string, stem: string): string
 }
 
 export function Inspector({ relPath }: { relPath: string }) {
+  const pendingInspectorFocusToken = useFolioStore((s) => s.pendingInspectorFocusToken);
+  const copilotInputRef = useRef<HTMLInputElement | null>(null);
+
+  // §6.4 branch (3): Ctrl/⌘+J outside the editor focuses the Inspector AI Copilot input.
+  useEffect(() => {
+    if (!pendingInspectorFocusToken) return;
+    const input = copilotInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [pendingInspectorFocusToken]);
+
   const activeTab = useFolioStore((s) => s.activeInspectorTab);
   const setTab = useFolioStore((s) => s.setInspectorTab);
   const docState = useFolioStore((s) => s.docsByPath[relPath]);
@@ -267,6 +279,7 @@ export function Inspector({ relPath }: { relPath: string }) {
           {/* Chat Input */}
           <div className="rounded-md bg-surface border hairline p-2 flex items-center gap-2 shrink-0">
             <input
+              ref={copilotInputRef}
               type="text"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}

@@ -37,6 +37,7 @@ export function AppShell() {
   const tabs = useFolioStore((s) => s.tabs);
   const activeTabId = useFolioStore((s) => s.activeTabId);
   const mountedEditorLru = useFolioStore((s) => s.mountedEditorLru);
+  const aiInspectorTabId = useFolioStore((s) => s.aiInspectorTabId);
   const leftOpen = useFolioStore((s) => s.leftSidebarOpen);
   const rightOpen = useFolioStore((s) => s.rightInspectorOpen);
   const focusMode = useFolioStore((s) => s.focusMode);
@@ -51,7 +52,17 @@ export function AppShell() {
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? null;
   const showSidebar = leftOpen && !focusMode;
-  const showInspector = rightOpen && !focusMode && activeTab?.kind === 'note' && Boolean(activeTab.targetPath);
+  // §1.3 #12: the inspector normally only appears on note tabs. The single exception is an
+  // explicit AI request (§6.4 branch 3), which pins the AI panel to the current tab.
+  const aiInspectorRequested = Boolean(aiInspectorTabId) && aiInspectorTabId === activeTabId;
+  const inspectorRelPath =
+    activeTab?.kind === 'note'
+      ? activeTab.targetPath
+      : aiInspectorRequested
+        ? tabs.find((t) => t.kind === 'note')?.targetPath
+        : undefined;
+  const showInspector =
+    rightOpen && !focusMode && Boolean(inspectorRelPath) && (activeTab?.kind === 'note' || aiInspectorRequested);
 
   const isBreadcrumbView = activeTab?.kind === 'spotlight' || activeTab?.kind === 'split';
 
@@ -197,8 +208,8 @@ export function AppShell() {
           )}
         </div>
 
-        {showInspector && activeTab?.targetPath && !isBreadcrumbView && (
-          <Inspector relPath={activeTab.targetPath} />
+        {showInspector && inspectorRelPath && !isBreadcrumbView && (
+          <Inspector relPath={inspectorRelPath} />
         )}
       </div>
 

@@ -314,7 +314,7 @@ export class VaultManager {
         const meta = metaMap.get(f.pathKey);
         targetList.push({
           kind: 'note',
-          name: meta?.title ?? getStem(f.relPath),
+          name: meta?.title || getStem(f.relPath),
           relPath: f.relPath,
           pathKey: f.pathKey,
           isPinned: meta?.is_pinned === 1,
@@ -721,80 +721,103 @@ export class VaultManager {
       let buf: Buffer = await fs.readFile(absNew);
       let st = await fs.stat(absNew);
 
-      // Sync frontmatter.title when it matched the old filename stem (preserve custom titles)
-      const decodedRenamed = decodeTextBuffer(buf);
-      const splitRenamed = splitFrontmatter(decodedRenamed.text);
-      const fmTitle = typeof splitRenamed.data.title === 'string' ? splitRenamed.data.title.trim() : '';
-      if (splitRenamed.hasFrontmatter && fmTitle === oldStem && newStem && fmTitle !== newStem) {
-        const patched = patchFrontmatterRaw(splitRenamed.rawFrontmatter, {
-          title: newStem,
-          updated: new Date().toISOString(),
-        });
-        const fullText = joinFrontmatter(patched.rawFrontmatter, splitRenamed.body, 'LF');
-        buf = encodeTextBuffer(fullText, {
-          eol: decodedRenamed.eol,
-          hasBom: decodedRenamed.hasBom,
-          preserveTrailingNewline: decodedRenamed.hasTrailingNewline,
-        });
-        const updatedHash = sha256Hex(buf);
-        this.selfWrites.register(newKey, updatedHash);
-        await atomicWriteFile(root, absNew, buf, newKey);
-        st = await fs.stat(absNew);
-        this.recordSyncedBody(newKey, updatedHash, splitRenamed.body);
-      } else {
-        this.selfWrites.register(newKey, sha256Hex(buf));
-      }
+      // Rename must reach the renderer even if index / link-rewrite steps fail,
+      // otherwise the UI keeps showing the stale name (plan WS-B.4).
+      let renameEventSent = false;
+      const emitRenameEvent = () => {
+        if (renameEventSent) return;
+        renameEventSent = true;
+        this.events?.onVaultChanged([
+          {
+            kind: 'rename',
+            entryKind: 'note',
+            oldRelPath: normOld,
+            newRelPath: normNew,
+            oldPathKey: oldKey,
+            newPathKey: newKey,
+          },
+        ]);
+      };
 
-      await this.index.removeSingleFile(oldKey);
-      await this.index.indexSingleFile(normNew, buf, st.size, Math.floor(st.mtimeMs));
-
-      // Emit rename immediately once disk rename + index update finish, before multi-file link rewrites
-      this.events?.onVaultChanged([
-        {
-          kind: 'rename',
-          entryKind: 'note',
-          oldRelPath: normOld,
-          newRelPath: normNew,
-          oldPathKey: oldKey,
-          newPathKey: newKey,
-        },
-      ]);
-
-      if (rewriteLinks && linkingSources.length > 0) {
-        const oldNoExt = normOld.replace(/\.md$/i, '');
-        const newNoExt = normNew.replace(/\.md$/i, '');
-
-        for (const src of linkingSources) {
-          const targetRelPath = src.source_path_key === oldKey ? normNew : src.rel_path;
-          const targetPathKey = src.source_path_key === oldKey ? newKey : src.source_path_key;
-          await withPathMutex(targetPathKey, async () => {
-            try {
-              const targetAbs = await assertInsideVaultReal(root, targetRelPath);
-              const nBuf = await fs.readFile(targetAbs);
-              const decoded = decodeTextBuffer(nBuf);
-              const rw = rewriteWikiLinksInContent(decoded.text, oldStem, newStem, oldNoExt, newNoExt);
-              if (rw.changed) {
-                const outBuf = encodeTextBuffer(rw.content, {
-                  eol: decoded.eol,
-                  hasBom: decoded.hasBom,
-                  preserveTrailingNewline: decoded.hasTrailingNewline,
-                });
-                const outHash = sha256Hex(outBuf);
-                this.selfWrites.register(targetPathKey, outHash);
-                await atomicWriteFileUnlocked(root, targetAbs, outBuf);
-                const nSt = await fs.stat(targetAbs);
-                const newSplit = splitFrontmatter(rw.content);
-                this.recordSyncedBody(targetPathKey, outHash, newSplit.body);
-                await this.index.indexSingleFile(targetRelPath, outBuf, nSt.size, Math.floor(nSt.mtimeMs));
-                rewrittenFiles++;
-              }
-            } catch {
-              // Skip unreadable source
-            }
+      try {
+        const decodedRenamed = decodeTextBuffer(buf);
+        const splitRenamed = splitFrontmatter(decodedRenamed.text);
+        const fmTitle = typeof splitRenamed.data.title === 'string' ? splitRenamed.data.title.trim() : '';
+        if (splitRenamed.hasFrontmatter && fmTitle === oldStem && newStem && fmTitle !== newStem) {
+          const patched = patchFrontmatterRaw(splitRenamed.rawFrontmatter, {
+            title: newStem,
+            updated: new Date().toISOString(),
           });
+          const fullText = joinFrontmatter(patched.rawFrontmatter, splitRenamed.body, 'LF');
+          buf = encodeTextBuffer(fullText, {
+            eol: decodedRenamed.eol,
+            hasBom: decodedRenamed.hasBom,
+            preserveTrailingNewline: decodedRenamed.hasTrailingNewline,
+          });
+          const updatedHash = sha256Hex(buf);
+          this.selfWrites.register(newKey, updatedHash);
+          await atomicWriteFile(root, absNew, buf, newKey);
+          st = await fs.stat(absNew);
+          this.recordSyncedBody(newKey, updatedHash, splitRenamed.body);
+        } else {
+          this.selfWrites.register(newKey, sha256Hex(buf));
         }
+
+        await this.index.removeSingleFile(oldKey);
+        await this.index.indexSingleFile(normNew, buf, st.size, Math.floor(st.mtimeMs));
+
+        // Emit rename immediately once disk rename + index update finish, before multi-file link rewrites
+        this.events?.onVaultChanged([
+          {
+            kind: 'rename',
+            entryKind: 'note',
+            oldRelPath: normOld,
+            newRelPath: normNew,
+            oldPathKey: oldKey,
+            newPathKey: newKey,
+          },
+        ]);
+
+        if (rewriteLinks && linkingSources.length > 0) {
+          const oldNoExt = normOld.replace(/\.md$/i, '');
+          const newNoExt = normNew.replace(/\.md$/i, '');
+
+          for (const src of linkingSources) {
+            const targetRelPath = src.source_path_key === oldKey ? normNew : src.rel_path;
+            const targetPathKey = src.source_path_key === oldKey ? newKey : src.source_path_key;
+            await withPathMutex(targetPathKey, async () => {
+              try {
+                const targetAbs = await assertInsideVaultReal(root, targetRelPath);
+                const nBuf = await fs.readFile(targetAbs);
+                const decoded = decodeTextBuffer(nBuf);
+                const rw = rewriteWikiLinksInContent(decoded.text, oldStem, newStem, oldNoExt, newNoExt);
+                if (rw.changed) {
+                  const outBuf = encodeTextBuffer(rw.content, {
+                    eol: decoded.eol,
+                    hasBom: decoded.hasBom,
+                    preserveTrailingNewline: decoded.hasTrailingNewline,
+                  });
+                  const outHash = sha256Hex(outBuf);
+                  this.selfWrites.register(targetPathKey, outHash);
+                  await atomicWriteFileUnlocked(root, targetAbs, outBuf);
+                  const nSt = await fs.stat(targetAbs);
+                  const newSplit = splitFrontmatter(rw.content);
+                  this.recordSyncedBody(targetPathKey, outHash, newSplit.body);
+                  await this.index.indexSingleFile(targetRelPath, outBuf, nSt.size, Math.floor(nSt.mtimeMs));
+                  rewrittenFiles++;
+                }
+              } catch {
+                // Skip unreadable source
+              }
+            });
+          }
+        }
+        this.events?.onIndexUpdated([oldKey, newKey]);
+      } catch (err) {
+        log.warn('rename post-processing failed', { oldRelPath: normOld, newRelPath: normNew, err });
+      } finally {
+        emitRenameEvent();
       }
-      this.events?.onIndexUpdated([oldKey, newKey]);
     } else if (isDb) {
       const absNew = toAbsInVault(root, normNew);
       const buf = await fs.readFile(absNew);

@@ -110,6 +110,9 @@ export interface FolioState {
     streamId: string | null;
   };
   pendingInlineAiTrigger: number;
+  consumedInlineAiTrigger: number;
+  pendingInspectorFocusToken: number;
+  aiInspectorTabId: string | null;
 
   // Spotlight
   spotlight: {
@@ -142,6 +145,7 @@ export interface FolioState {
     query: string;
     filter: 'ask_ai' | 'notes' | 'commands' | 'databases';
     selectedIndex: number;
+    querySeq: number;
     searchHits: SearchHit[];
     previewNote: NoteDocument | null;
     instantStreamId: string | null;
@@ -219,6 +223,7 @@ export interface FolioState {
   clearInlineEdit(): void;
   cancelStream(streamId: string): Promise<void>;
   requestContextualAI(): void;
+  consumeInlineAiTrigger(): void;
 
   activateSpotlightFromCaret(noteRelPath: string, anchor: TextQuoteAnchor, paraNumber: number): Promise<void>;
   hydrateSpotlightFromThread(relPath: string, thread: AIThread): void;
@@ -337,6 +342,9 @@ export const useFolioStore = create<FolioState>()(
       activeScopes: ['current', 'linked'],
       inlineEdit: { active: false, noteRelPath: null, pmFrom: 0, pmTo: 0, originalText: '', streamId: null },
       pendingInlineAiTrigger: 0,
+      consumedInlineAiTrigger: 0,
+      pendingInspectorFocusToken: 0,
+      aiInspectorTabId: null,
 
       spotlight: {
         noteRelPath: null,
@@ -361,6 +369,7 @@ export const useFolioStore = create<FolioState>()(
         query: '',
         filter: 'ask_ai',
         selectedIndex: 0,
+        querySeq: 0,
         searchHits: [],
         previewNote: null,
         instantStreamId: null,
@@ -533,6 +542,12 @@ export const useFolioStore = create<FolioState>()(
       async refreshTreeAndTags() {
         const api = getApi();
         const [treeRes, tagsRes] = await Promise.all([api.vault.getTree(), api.index.listTags()]);
+        if (!treeRes.ok) {
+          console.warn('[folio] vault:getTree failed:', treeRes.error.code, treeRes.error.message);
+        }
+        if (!tagsRes.ok) {
+          console.warn('[folio] index:listTags failed:', tagsRes.error.code, tagsRes.error.message);
+        }
         set((s) => {
           if (treeRes.ok) s.tree = treeRes.data;
           if (tagsRes.ok) s.tags = tagsRes.data;
@@ -625,6 +640,7 @@ export const useFolioStore = create<FolioState>()(
             s.navForwardStack = [];
           }
           s.activeTabId = id;
+          if (s.aiInspectorTabId && s.aiInspectorTabId !== id) s.aiInspectorTabId = null;
         });
         get().persistWorkspace();
 
@@ -651,6 +667,7 @@ export const useFolioStore = create<FolioState>()(
             s.navForwardStack = [];
           }
           s.activeTabId = tabId;
+          if (s.aiInspectorTabId && s.aiInspectorTabId !== tabId) s.aiInspectorTabId = null;
           if (tab.kind === 'note' && tab.targetPath) {
             s.mountedEditorLru = [tab.targetPath, ...s.mountedEditorLru.filter((p) => p !== tab.targetPath)].slice(
               0,
@@ -1200,8 +1217,29 @@ export const useFolioStore = create<FolioState>()(
       },
 
       requestContextualAI() {
+        const active = get().tabs.find((t) => t.id === get().activeTabId);
+        const hasNoteEditor = active?.kind === 'note' && Boolean(active.targetPath);
+        if (hasNoteEditor) {
+          // Branch (1)/(2): a note editor owns the request (selection -> Inline AI bar,
+          // collapsed caret -> Sentence Spotlight). The editor consumes the token.
+          set((s) => {
+            s.pendingInlineAiTrigger += 1;
+          });
+          return;
+        }
+        // Branch (3): outside the editor -> focus the Inspector AI Copilot input.
         set((s) => {
-          s.pendingInlineAiTrigger += 1;
+          s.activeInspectorTab = 'ai';
+          s.rightInspectorOpen = true;
+          s.pendingInspectorFocusToken += 1;
+          s.aiInspectorTabId = s.activeTabId;
+        });
+        get().persistWorkspace();
+      },
+
+      consumeInlineAiTrigger() {
+        set((s) => {
+          s.consumedInlineAiTrigger = s.pendingInlineAiTrigger;
         });
       },
 
@@ -1419,23 +1457,26 @@ export const useFolioStore = create<FolioState>()(
         set((s) => {
           s.palette.query = query;
           s.palette.selectedIndex = 0;
+          s.palette.querySeq += 1;
         });
+        const seq = get().palette.querySeq;
         const filter = get().palette.filter;
         const scope = filter === 'databases' ? 'databases' : filter === 'notes' ? 'notes' : 'all';
         const res = await getApi().index.search({ query, scope, limit: 100 });
-        if (res.ok) {
+        if (!res.ok) return;
+        // A newer keystroke already superseded this response -> drop the stale payload.
+        if (get().palette.querySeq !== seq) return;
+        set((s) => {
+          s.palette.searchHits = res.data;
+        });
+        const firstNote = res.data.find((h) => h.kind === 'note');
+        if (firstNote) {
+          const noteRes = await getApi().vault.readNote({ relPath: firstNote.relPath });
+          if (!noteRes.ok) return;
+          if (get().palette.querySeq !== seq) return;
           set((s) => {
-            s.palette.searchHits = res.data;
+            s.palette.previewNote = noteRes.data;
           });
-          const firstNote = res.data.find((h) => h.kind === 'note');
-          if (firstNote) {
-            const noteRes = await getApi().vault.readNote({ relPath: firstNote.relPath });
-            if (noteRes.ok) {
-              set((s) => {
-                s.palette.previewNote = noteRes.data;
-              });
-            }
-          }
         }
       },
 
@@ -1443,12 +1484,15 @@ export const useFolioStore = create<FolioState>()(
         set((s) => {
           s.palette.selectedIndex = idx;
         });
+        const seq = get().palette.querySeq;
         const hit = get().palette.searchHits[idx];
         if (hit && hit.kind === 'note') {
           void getApi()
             .vault.readNote({ relPath: hit.relPath })
             .then((res) => {
-              if (res.ok) set((s) => { s.palette.previewNote = res.data; });
+              if (!res.ok) return;
+              if (get().palette.querySeq !== seq) return;
+              set((s) => { s.palette.previewNote = res.data; });
             });
         }
       },

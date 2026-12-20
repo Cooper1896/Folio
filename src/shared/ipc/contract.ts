@@ -173,7 +173,10 @@ export interface InvokeMap {
   };
 
   'settings:get': { req: void; res: AppSettings };
-  'settings:update': { req: Partial<Omit<AppSettings, 'providers' | 'recentVaults'>>; res: AppSettings };
+  'settings:update': {
+    req: Partial<Omit<AppSettings, 'providers' | 'recentVaults' | 'secrets'>>;
+    res: AppSettings;
+  };
   'settings:updateProvider': {
     req: {
       id: AIProviderId;

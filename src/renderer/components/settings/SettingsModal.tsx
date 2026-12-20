@@ -210,6 +210,17 @@ export function SettingsModal() {
                 <h1 className="font-display text-headline-lg text-on-surface">AI Engine &amp; Privacy</h1>
               </div>
 
+              {(!settings.secrets?.encryptionAvailable || settings.secrets?.plaintextStoreDetected) && (
+                <div
+                  role="alert"
+                  className="rounded-md bg-error-container text-on-error-container px-gutter-md py-gutter-sm font-body text-body-sm"
+                >
+                  {!settings.secrets?.encryptionAvailable
+                    ? 'This operating system has no available keychain, so API keys cannot be stored securely. Saving a key is refused.'
+                    : 'The existing secrets file is stored in plaintext. Re-enter the API key so it can be encrypted.'}
+                </div>
+              )}
+
               <div className="rounded-md bg-surface border hairline divide-y hairline">
                 <div className="p-gutter-md flex items-center justify-between gap-4">
                   <div>

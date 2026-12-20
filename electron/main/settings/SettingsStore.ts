@@ -125,10 +125,13 @@ export class SettingsStore {
       features: { ...this.state.features },
       shortcuts: { ...this.state.shortcuts },
       recentVaults: [...this.state.recentVaults],
+      secrets: this.secrets.getStatus(),
     };
   }
 
-  async update(patch: Partial<Omit<AppSettings, 'providers' | 'recentVaults'>>): Promise<AppSettings> {
+  async update(
+    patch: Partial<Omit<AppSettings, 'providers' | 'recentVaults' | 'secrets'>>,
+  ): Promise<AppSettings> {
     if (patch.activeChatProvider !== undefined) this.state.activeChatProvider = patch.activeChatProvider;
     if (patch.activeEmbedProvider !== undefined) this.state.activeEmbedProvider = patch.activeEmbedProvider;
     if (patch.privacy) this.state.privacy = { ...this.state.privacy, ...patch.privacy };

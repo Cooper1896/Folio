@@ -6,9 +6,31 @@ import { createLogger } from '../util/logger';
 
 const log = createLogger('secrets');
 
+export class SecretsEncryptionUnavailableError extends Error {
+  constructor() {
+    super(
+      'SECRETS_ENCRYPTION_UNAVAILABLE: this operating system has no usable keyring, so API keys cannot be stored securely',
+    );
+    this.name = 'SecretsEncryptionUnavailableError';
+  }
+}
+
+function parseJsonObject(text: string): Record<string, string> | null {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Record<string, string>;
+    }
+  } catch {
+    // not JSON
+  }
+  return null;
+}
+
 export class SecretStore {
   private secrets = new Map<AIProviderId, string>();
   private loaded = false;
+  private plaintextStoreDetected = false;
 
   private getFilePath(): string {
     return path.join(app.getPath('userData'), 'secrets.bin');
@@ -17,20 +39,54 @@ export class SecretStore {
   async load(): Promise<void> {
     if (this.loaded) return;
     this.loaded = true;
+    let buf: Buffer;
     try {
-      const buf = await fs.readFile(this.getFilePath());
-      const raw = safeStorage.isEncryptionAvailable()
-        ? safeStorage.decryptString(buf)
-        : buf.toString('utf8');
-      const obj = JSON.parse(raw) as Record<string, string>;
-      for (const [k, v] of Object.entries(obj)) {
-        if (typeof v === 'string' && v.trim()) {
-          this.secrets.set(k as AIProviderId, v);
-        }
-      }
+      buf = await fs.readFile(this.getFilePath());
     } catch {
-      // No secrets saved yet or decryption unavailable on new machine
+      // No secrets saved yet
+      return;
     }
+
+    const encryptionAvailable = safeStorage.isEncryptionAvailable();
+    let raw: string | null = null;
+    if (encryptionAvailable) {
+      try {
+        raw = safeStorage.decryptString(buf);
+      } catch {
+        raw = null;
+      }
+    }
+    if (raw === null) {
+      // Either the OS keyring is unavailable or the file was written without encryption.
+      const asText = buf.toString('utf8');
+      if (parseJsonObject(asText)) {
+        raw = asText;
+        this.plaintextStoreDetected = true;
+        log.warn(
+          'secrets.bin is not encrypted with the OS keyring (stored keys are plaintext) - please re-enter your API keys',
+        );
+      }
+    }
+    if (raw === null) {
+      if (!encryptionAvailable) {
+        log.warn('safeStorage encryption unavailable and secrets.bin could not be read');
+      }
+      return;
+    }
+
+    const obj = parseJsonObject(raw) ?? {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string' && v.trim()) {
+        this.secrets.set(k as AIProviderId, v);
+      }
+    }
+  }
+
+  getStatus(): { encryptionAvailable: boolean; plaintextStoreDetected: boolean } {
+    return {
+      encryptionAvailable: safeStorage.isEncryptionAvailable(),
+      plaintextStoreDetected: this.plaintextStoreDetected,
+    };
   }
 
   get(providerId: AIProviderId): string | null {
@@ -51,15 +107,24 @@ export class SecretStore {
     }
     const obj: Record<string, string> = {};
     for (const [k, v] of this.secrets.entries()) obj[k] = v;
-    const json = JSON.stringify(obj);
-    const out = safeStorage.isEncryptionAvailable()
-      ? safeStorage.encryptString(json)
-      : Buffer.from(json, 'utf8');
+
     if (!safeStorage.isEncryptionAvailable()) {
-      log.warn('safeStorage encryption unavailable; falling back to plaintext secrets store');
+      if (Object.keys(obj).length === 0) {
+        // Nothing sensitive left - remove the plaintext file instead of rewriting it.
+        await fs.unlink(this.getFilePath()).catch(() => undefined);
+        this.plaintextStoreDetected = false;
+        return;
+      }
+      // Never write API keys to disk unencrypted.
+      log.error('safeStorage encryption unavailable; refusing to store the API key in plaintext');
+      throw new SecretsEncryptionUnavailableError();
     }
+
+    const json = JSON.stringify(obj);
+    const out = safeStorage.encryptString(json);
     const fp = this.getFilePath();
     await fs.mkdir(path.dirname(fp), { recursive: true });
     await fs.writeFile(fp, out);
+    this.plaintextStoreDetected = false;
   }
 }

@@ -28,6 +28,10 @@ export interface AppSettings {
   };
   shortcuts: Record<string, string>;
   recentVaults: Array<{ rootPath: string; name: string; lastOpenedAt: number }>;
+  secrets: {
+    encryptionAvailable: boolean;
+    plaintextStoreDetected: boolean;
+  };
 }
 
 export interface ProviderTestResult {

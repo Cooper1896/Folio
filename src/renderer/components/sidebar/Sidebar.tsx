@@ -27,7 +27,7 @@ import {
 import type { VaultTreeNode } from '@shared/types/vault';
 import { useFolioStore } from '@renderer/store';
 import { cn } from '@renderer/lib/cn';
-import { getApi } from '@renderer/lib/api';
+import { FolioClientError, getApi } from '@renderer/lib/api';
 import { IconButton } from '@renderer/components/primitives/IconButton';
 import { TagChip } from '@renderer/components/primitives/Chips';
 
@@ -95,6 +95,7 @@ export function Sidebar() {
     node: VaultTreeNode;
     value: string;
   } | null>(null);
+  const [inlineError, setInlineError] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [virtSlice, setVirtSlice] = useState<VirtSlice>({ totalSize: 0, items: [] });
@@ -193,28 +194,53 @@ export function Sidebar() {
     if (!inlinePrompt) return;
     const name = inlinePrompt.value.trim();
     const { mode, node } = inlinePrompt;
-    setInlinePrompt(null);
-    if (!name) return;
+    if (!name) {
+      setInlinePrompt(null);
+      return;
+    }
+    setInlineError(null);
 
-    if (mode === 'new-folder') {
-      const baseFolder = node.kind === 'folder' ? node.relPath : parentFolderOf(node.relPath);
-      const targetRel = baseFolder ? `${baseFolder}/${name}` : name;
-      await getApi().vault.createFolder({ relPath: targetRel });
-      await refreshTreeAndTags();
-    } else if (mode === 'rename') {
-      const parent = parentFolderOf(node.relPath);
-      let nextName = name;
-      if (node.kind === 'note' && !/\.md$/i.test(nextName)) nextName = `${nextName}.md`;
-      if (node.kind === 'database' && !/\.folio\.yaml$/i.test(nextName)) nextName = `${nextName}.folio.yaml`;
-      const newRelPath = parent ? `${parent}/${nextName}` : nextName;
-      if (newRelPath !== node.relPath) {
-        await getApi().vault.renameEntry({
-          oldRelPath: node.relPath,
-          newRelPath,
-          rewriteLinks: true,
-        });
+    try {
+      if (mode === 'new-folder') {
+        const baseFolder = node.kind === 'folder' ? node.relPath : parentFolderOf(node.relPath);
+        const targetRel = baseFolder ? `${baseFolder}/${name}` : name;
+        const res = await getApi().vault.createFolder({ relPath: targetRel });
+        if (!res.ok) {
+          setInlineError(res.error.message);
+        } else {
+          setInlinePrompt(null);
+        }
         await refreshTreeAndTags();
+      } else if (mode === 'rename') {
+        const parent = parentFolderOf(node.relPath);
+        let nextName = name;
+        if (node.kind === 'note' && !/\.md$/i.test(nextName)) nextName = `${nextName}.md`;
+        if (node.kind === 'database' && !/\.folio\.yaml$/i.test(nextName)) nextName = `${nextName}.folio.yaml`;
+        const newRelPath = parent ? `${parent}/${nextName}` : nextName;
+        if (newRelPath === node.relPath) {
+          setInlinePrompt(null);
+        } else {
+          const res = await getApi().vault.renameEntry({
+            oldRelPath: node.relPath,
+            newRelPath,
+            rewriteLinks: true,
+          });
+          if (!res.ok) {
+            // Keep the prompt open and show a readable error instead of failing silently.
+            setInlineError(res.error.message);
+          } else {
+            setInlinePrompt(null);
+          }
+          await refreshTreeAndTags();
+        }
       }
+    } catch (error) {
+      const message =
+        error instanceof FolioClientError
+          ? error.error.message
+          : 'The operation failed. Please try again.';
+      setInlineError(message);
+      await refreshTreeAndTags();
     }
   };
 
@@ -612,6 +638,11 @@ export function Sidebar() {
               placeholder={inlinePrompt.mode === 'rename' ? 'New name…' : 'Folder name…'}
               className="h-8 px-2.5 rounded-sm bg-surface border border-primary font-body text-body-md text-on-surface outline-none"
             />
+            {inlineError && (
+              <span role="alert" className="font-body text-label-sm text-on-error-container">
+                {inlineError}
+              </span>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"

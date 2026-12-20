@@ -7,11 +7,13 @@ import { getNodeErrorCode, toErrorMessage } from '../util/result';
 import { createLogger } from '../util/logger';
 
 import { AIProviderError } from '../ai/providers/types';
+import { SecretsEncryptionUnavailableError } from '../settings/secrets';
 
 const log = createLogger('ipc');
 
 function mapErrorCode(e: unknown): FolioErrorCode {
   if (e instanceof AIProviderError) return e.code;
+  if (e instanceof SecretsEncryptionUnavailableError) return 'AI_AUTH_ERROR';
   const msg = toErrorMessage(e);
   if (msg === 'AI_NOT_CONFIGURED') return 'AI_NOT_CONFIGURED';
   if (msg === 'AI_PRIVACY_BLOCKED') return 'AI_PRIVACY_BLOCKED';

@@ -437,6 +437,8 @@ export function NoteEditor({
   const aiConfigured = useFolioStore((s) => s.aiStatus.chatConfigured);
   const openSettings = useFolioStore((s) => s.openSettings);
   const pendingInlineAiTrigger = useFolioStore((s) => s.pendingInlineAiTrigger);
+  const consumedInlineAiTrigger = useFolioStore((s) => s.consumedInlineAiTrigger);
+  const consumeInlineAiTrigger = useFolioStore((s) => s.consumeInlineAiTrigger);
   const activateSpotlightFromCaret = useFolioStore((s) => s.activateSpotlightFromCaret);
 
   const containerRef = useRef<HTMLElement | null>(null);
@@ -445,7 +447,6 @@ export function NoteEditor({
   const lastSyncedBodyRef = useRef<string>('');
   const leadingH1Ref = useRef<string | null>(null);
   const scrollTopRef = useRef<number>(0);
-  const prevTriggerRef = useRef<number>(pendingInlineAiTrigger);
   const wasActiveRef = useRef<boolean>(isActive);
 
   const [mountedWithHash] = useState<string>(() => docState?.doc.contentHash ?? '');
@@ -496,6 +497,13 @@ export function NoteEditor({
     },
     [relPath],
   );
+
+  // §6.3.4: the autosave timer must be paused during an IME composition and restarted
+  // on compositionend, so a half-committed candidate is never written to disk.
+  const buildMarkdown = (ed: Editor): string => {
+    const rawMd = stringifyMarkdownAst(pmToMdast(ed.getJSON() as PmNode));
+    return leadingH1Ref.current ? `# ${leadingH1Ref.current}\n\n${rawMd}` : rawMd;
+  };
 
   const editor = useEditor({
     editable: !readOnly,
@@ -571,8 +579,7 @@ export function NoteEditor({
       if (readOnly || !transaction.docChanged) return;
       const composing = (ed.storage as unknown as { folioImeGuard?: { composing: boolean } }).folioImeGuard?.composing;
       if (composing) return;
-      const rawMd = stringifyMarkdownAst(pmToMdast(ed.getJSON() as PmNode));
-      const md = leadingH1Ref.current ? `# ${leadingH1Ref.current}\n\n${rawMd}` : rawMd;
+      const md = buildMarkdown(ed);
       lastSyncedBodyRef.current = md;
       const initialBody = useFolioStore.getState().docsByPath[relPath]?.doc.bodyMarkdown ?? '';
       if (md.trim() === initialBody.trim()) return;
@@ -826,9 +833,10 @@ export function NoteEditor({
 
   // Handle Cmd/Ctrl+J contextual trigger from global shortcut listener (gated on isActive!)
   useEffect(() => {
-    if (pendingInlineAiTrigger === prevTriggerRef.current) return;
-    prevTriggerRef.current = pendingInlineAiTrigger;
+    // A background editor must never swallow the trigger; the first *active* editor consumes it.
+    if (pendingInlineAiTrigger <= consumedInlineAiTrigger) return;
     if (!editor || !isActive || readOnly) return;
+    consumeInlineAiTrigger();
 
     const { from, to, empty } = editor.state.selection;
     if (!empty && to > from) {
@@ -844,7 +852,16 @@ export function NoteEditor({
         }
       }
     }
-  }, [pendingInlineAiTrigger, editor, isActive, relPath, readOnly, activateSpotlightFromCaret]);
+  }, [
+    pendingInlineAiTrigger,
+    consumedInlineAiTrigger,
+    editor,
+    isActive,
+    relPath,
+    readOnly,
+    activateSpotlightFromCaret,
+    consumeInlineAiTrigger,
+  ]);
 
   if (!docState) {
     return (
