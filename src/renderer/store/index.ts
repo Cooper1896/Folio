@@ -632,7 +632,7 @@ export const useFolioStore = create<FolioState>()(
               title,
               targetPath: params?.targetPath,
               secondaryPath: params?.secondaryPath,
-              dailyDate: params?.dailyDate,
+              dailyDate: kind === 'daily' ? (params?.dailyDate ?? todayIso()) : params?.dailyDate,
             });
           }
           if (s.activeTabId && s.activeTabId !== id) {
