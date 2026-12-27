@@ -1,5 +1,8 @@
 # Folio debug & optimisation round — findings and results
 
+> **Update 2026-12-28:** D-1 (Option A), D-2 and D-3 have since been resolved — see
+> [`optimization-round-2026-12-28.md`](./optimization-round-2026-12-28.md).
+
 Date: 2026-12-20
 Scope: implementation of `folio_desktop_plan.md` (defect fixes + spec alignment + performance + missing deliverables).
 

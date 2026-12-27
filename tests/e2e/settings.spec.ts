@@ -25,15 +25,15 @@ test.describe('View 7 — Settings', () => {
       await expect(settingsDialog.getByLabel('Remove private folder Private')).toBeVisible();
 
       await win.keyboard.press('Escape');
-      await win.waitForTimeout(200);
+      await expect(settingsDialog).toBeHidden();
 
       // Re-open Settings to verify persistence
-      await win.getByRole('button', { name: 'Preferences' }).click();
+      await win.getByRole('button', { name: 'Preferences', exact: true }).click();
       await expect(settingsDialog.getByLabel('Active Chat Provider')).toHaveValue('openai-compatible');
       await expect(settingsDialog.getByLabel('Active Embedding Provider')).toHaveValue('openai-compatible');
       await expect(settingsDialog.getByLabel('Remove private folder Private')).toBeVisible();
       await win.keyboard.press('Escape');
-      await win.waitForTimeout(200);
+      await expect(settingsDialog).toBeHidden();
 
       expect(consoleErrors).toEqual([]);
     } finally {

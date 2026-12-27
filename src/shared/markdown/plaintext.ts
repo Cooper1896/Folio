@@ -20,7 +20,10 @@ export function extractPlainTextFromMdast(node: RootContent | GenericNode): stri
   }
   if (n.type === 'break') return '\n';
   if (typeof n.value === 'string') {
-    if (n.type === 'yaml' || n.type === 'html') return '';
+    if (n.type === 'yaml') return '';
+    // Inline HTML contributes its raw markup to block plain text so mdast and PM
+    // block ids stay in parity (block-level html is filtered out in blocks.ts).
+    if (n.type === 'html') return n.value;
     if (n.type === 'text') {
       return tokenizeInlineSyntax(n.value)
         .map((tok) => {
@@ -54,6 +57,7 @@ export function extractPlainTextFromPmNode(node: GenericNode): string {
   if (node.type === 'noteEmbed' || node.type === 'databaseEmbed' || node.type === 'htmlBlock') {
     return '';
   }
+  if (node.type === 'htmlInline') return String(node.attrs?.raw ?? '');
   if (node.type === 'image') {
     return (node.attrs?.alt ? String(node.attrs.alt) : '') || (node.attrs?.src ? String(node.attrs.src) : '');
   }

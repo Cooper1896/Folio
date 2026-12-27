@@ -103,11 +103,9 @@ function convertInline(nodes: PhrasingContent[], marks: PmMark[] = []): PmNode[]
         });
         break;
       case 'html':
-        out.push({
-          type: 'text',
-          text: node.value,
-          marks: marks.length > 0 ? [...marks] : undefined,
-        });
+        // Inline raw HTML (e.g. `<span class="badge">`, `<br>`) must stay a raw node so
+        // serialization writes it back verbatim instead of escaping it as text (D-3).
+        out.push({ type: 'htmlInline', attrs: { raw: node.value } });
         break;
       default:
         break;

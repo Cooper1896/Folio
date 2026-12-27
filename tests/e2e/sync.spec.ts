@@ -25,7 +25,9 @@ test.describe('Filesystem sync — rename', () => {
           timeout: 5_000,
         })
         .toBe(true);
-      expect(fs.readFileSync(archPath, 'utf8')).toContain('[[Evergreen Concepts]]');
+      await expect
+        .poll(() => fs.readFileSync(archPath, 'utf8'), { timeout: 5_000 })
+        .toContain('[[Evergreen Concepts]]');
 
       expect(consoleErrors).toEqual([]);
     } finally {
@@ -33,36 +35,41 @@ test.describe('Filesystem sync — rename', () => {
     }
   });
 
-  // D-1: the title shown by the tab / sidebar after a rename is still driven by the
-  // frontmatter title. The product decision (A: filename wins / B: frontmatter wins /
-  // C: show both) is still open, so this assertion stays disabled until it is decided.
-  // See the implementation plan, section "6.1 D-1 — 改名後的標題語意".
-  test.fixme(
-    'renamed tab title follows the new file name (D-1 — title semantics pending)',
-    async () => {
-      const { win, tmpVault, dispose } = await launchApp({
-        prefix: 'folio-e2e-sync-title',
-        addFixtures: true,
-      });
-      try {
-        await win.waitForSelector('text=Local-First PKM Architecture', { timeout: 15_000 });
-        const sidebar = win.locator('aside[aria-label="Vault navigation"]');
+  // D-1 (Option A — the filename is the source of truth): a rename syncs
+  // `frontmatter.title` to the new stem, so the tab, the sidebar and the
+  // properties panel all follow the new filename.
+  test('renamed tab title follows the new file name (D-1)', async () => {
+    const { win, tmpVault, dispose } = await launchApp({
+      prefix: 'folio-e2e-sync-title',
+      addFixtures: true,
+    });
+    try {
+      await win.waitForSelector('text=Local-First PKM Architecture', { timeout: 15_000 });
+      const sidebar = win.locator('aside[aria-label="Vault navigation"]');
 
-        await sidebar.locator('button', { hasText: 'Evergreen Notes' }).click({ button: 'right' });
-        await win.locator('[data-folio-escape-layer="popup"] button', { hasText: 'Rename' }).click();
-        await win.locator('[data-folio-escape-layer="popup"] input[type="text"]').fill('Evergreen Concepts');
-        await win.locator('[data-folio-escape-layer="popup"] button', { hasText: 'Confirm' }).click();
-        await expect
-          .poll(() => fs.existsSync(path.join(tmpVault, '02 Literature', 'Evergreen Concepts.md')), {
-            timeout: 5_000,
-          })
-          .toBe(true);
-        await expect(win.locator('[role="tab"]', { hasText: 'Evergreen Concepts' })).toBeVisible({
-          timeout: 8_000,
-        });
-      } finally {
-        await dispose();
-      }
-    },
-  );
+      // Open the note first so the rename is reflected in an existing tab.
+      await sidebar.locator('button', { hasText: 'Evergreen Notes' }).click();
+      await expect(win.locator('[role="tab"]', { hasText: 'Evergreen Notes' })).toBeVisible({
+        timeout: 8_000,
+      });
+
+      await sidebar.locator('button', { hasText: 'Evergreen Notes' }).click({ button: 'right' });
+      await win.locator('[data-folio-escape-layer="popup"] button', { hasText: 'Rename' }).click();
+      await win.locator('[data-folio-escape-layer="popup"] input[type="text"]').fill('Evergreen Concepts');
+      await win.locator('[data-folio-escape-layer="popup"] button', { hasText: 'Confirm' }).click();
+      const renamedPath = path.join(tmpVault, '02 Literature', 'Evergreen Concepts.md');
+      await expect.poll(() => fs.existsSync(renamedPath), { timeout: 5_000 }).toBe(true);
+      await expect
+        .poll(() => fs.readFileSync(renamedPath, 'utf8'), { timeout: 5_000 })
+        .toMatch(/^title: Evergreen Concepts$/m);
+      await expect(win.locator('[role="tab"]', { hasText: 'Evergreen Concepts' })).toBeVisible({
+        timeout: 8_000,
+      });
+      await expect(sidebar.locator('button', { hasText: 'Evergreen Concepts' })).toBeVisible({
+        timeout: 8_000,
+      });
+    } finally {
+      await dispose();
+    }
+  });
 });

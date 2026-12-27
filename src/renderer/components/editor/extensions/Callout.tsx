@@ -109,3 +109,40 @@ export const HtmlBlockExtension = Node.create({
     return ['div', mergeAttributes({ 'data-html-block': 'true' }), HTMLAttributes.raw];
   },
 });
+
+/**
+ * Inline raw HTML (e.g. `<span class="badge">…</span>`, `<br>`) — kept as an atomic
+ * inline node so the Markdown serializer writes the original markup back verbatim
+ * instead of escaping it into plain text (D-3).
+ */
+export const HtmlInlineExtension = Node.create({
+  name: 'htmlInline',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      raw: { default: '' },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'span[data-html-inline]',
+        getAttrs: (el) => ({ raw: (el as HTMLElement).textContent ?? '' }),
+      },
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const raw = String(HTMLAttributes.raw ?? '');
+    return [
+      'span',
+      { 'data-html-inline': 'true', contenteditable: 'false', title: 'Raw HTML' },
+      raw,
+    ];
+  },
+});

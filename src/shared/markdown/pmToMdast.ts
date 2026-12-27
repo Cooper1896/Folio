@@ -63,6 +63,8 @@ function convertInlineNodes(nodes: PmNode[] | undefined): PhrasingContent[] {
         alt: node.attrs?.alt ? String(node.attrs.alt) : '',
         title: node.attrs?.title ? String(node.attrs.title) : null,
       });
+    } else if (node.type === 'htmlInline') {
+      out.push({ type: 'html', value: String(node.attrs?.raw ?? '') });
     }
   }
   return out;

@@ -17,7 +17,7 @@
     "test:pure": "vitest run --project pure",
     "test:native": "cross-env ELECTRON_RUN_AS_NODE=1 electron ./node_modules/vitest/vitest.mjs run --project native",
     "test:e2e": "npm run build && playwright test",
-    "postinstall": "node scripts/verify-native.mjs",
+    "postinstall": "electron-builder install-app-deps && node scripts/verify-native.mjs",
     "verify:native": "node scripts/verify-native.mjs",
     "docs:ipc": "node scripts/gen-ipc-docs.mjs",
     "gen:icon": "node scripts/gen-icon.mjs",
