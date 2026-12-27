@@ -90,6 +90,20 @@ function collectBlockEntry(
         isText: false,
       });
       return false;
+    } else if (child.type.name === 'htmlInline') {
+      const raw = String(child.attrs?.raw ?? '');
+      if (raw) {
+        const start = flatText.length;
+        flatText += raw;
+        segments.push({
+          charStart: start,
+          charEnd: flatText.length,
+          pmStart: absPos,
+          pmEnd: absPos + child.nodeSize,
+          isText: false,
+        });
+      }
+      return false;
     } else if (child.type.name === 'image') {
       const imgText =
         (child.attrs?.alt ? String(child.attrs.alt) : '') || (child.attrs?.src ? String(child.attrs?.src) : '');
@@ -612,6 +626,19 @@ function buildDiffSegmentMap(
       const label = parseWikiLinkInner(alias ? `${rawTarget}|${alias}` : rawTarget, false).displayText;
       const charStart = text.length;
       text += label;
+      segments.push({
+        charStart,
+        charEnd: text.length,
+        pmStart: Math.max(from, pos),
+        pmEnd: Math.min(to, pos + node.nodeSize),
+        isText: false,
+      });
+      return false;
+    }
+    if (node.type.name === 'htmlInline') {
+      const raw = String(node.attrs?.raw ?? '');
+      const charStart = text.length;
+      text += raw;
       segments.push({
         charStart,
         charEnd: text.length,
