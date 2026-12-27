@@ -26,7 +26,7 @@ import { formatRelativeTime } from '@renderer/lib/format';
 import { cn } from '@renderer/lib/cn';
 import { PropertiesPanel } from './PropertiesPanel';
 import { WikiLinkExtension } from './extensions/WikiLink';
-import { CalloutExtension, HtmlBlockExtension } from './extensions/Callout';
+import { CalloutExtension, HtmlBlockExtension, HtmlInlineExtension } from './extensions/Callout';
 import { DatabaseEmbedExtension, NoteEmbedExtension } from './extensions/Embeds';
 import { FolioTaskItem } from './extensions/FolioTaskItem';
 import {
@@ -525,6 +525,7 @@ export function NoteEditor({
       WikiLinkSuggestExtension,
       CalloutExtension,
       HtmlBlockExtension,
+      HtmlInlineExtension,
       DatabaseEmbedExtension,
       NoteEmbedExtension,
       SlashCommandExtension,
