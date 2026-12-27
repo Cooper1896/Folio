@@ -779,7 +779,11 @@ export class VaultManager {
         const decodedRenamed = decodeTextBuffer(buf);
         const splitRenamed = splitFrontmatter(decodedRenamed.text);
         const fmTitle = typeof splitRenamed.data.title === 'string' ? splitRenamed.data.title.trim() : '';
-        if (splitRenamed.hasFrontmatter && fmTitle === oldStem && newStem && fmTitle !== newStem) {
+        // D-1 (Option A): the filename is the source of truth. On rename, always sync
+        // `frontmatter.title` to the new stem so the disk frontmatter, the index, the
+        // tab label and the sidebar all agree. Comments and other custom keys are kept
+        // by patchFrontmatterRaw.
+        if (splitRenamed.hasFrontmatter && newStem && fmTitle !== newStem) {
           const patched = patchFrontmatterRaw(splitRenamed.rawFrontmatter, {
             title: newStem,
             updated: new Date().toISOString(),
