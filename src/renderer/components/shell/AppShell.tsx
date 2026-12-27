@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ChevronLeft, FileText, Minimize2, PanelLeft, Search, Sparkle } from 'lucide-react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { MOUNTED_EDITOR_LRU_CAP } from '@shared/constants';
+import { todayIso } from '@shared/dates';
 import { useFolioStore } from '@renderer/store';
 import { TabBar } from './TabBar';
 import { StatusBar } from './StatusBar';
@@ -196,7 +197,7 @@ export function AppShell() {
               )}
 
               {activeTab.kind === 'daily' && (
-                <DailyView date={activeTab.dailyDate ?? new Date().toISOString().slice(0, 10)} />
+                <DailyView date={activeTab.dailyDate ?? todayIso()} />
               )}
 
               {activeTab.kind === 'database' && activeTab.targetPath && (

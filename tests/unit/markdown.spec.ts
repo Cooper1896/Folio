@@ -74,6 +74,28 @@ describe('frontmatter & AST round-trip', () => {
     });
   });
 
+  it('keeps inline HTML as raw nodes instead of escaping it on save (D-3)', () => {
+    const md = 'Badge <span class="badge">new</span> and a break<br>here.\n';
+    const ast1 = parseMarkdownAst(md);
+    const pm1 = mdastToPm(ast1);
+    const inlineHtml = pm1.content?.[0]?.content?.filter((n) => n.type === 'htmlInline') ?? [];
+    expect(inlineHtml.map((n) => n.attrs?.raw)).toEqual(['<span class="badge">', '</span>', '<br>']);
+
+    const md1 = stringifyMarkdownAst(pmToMdast(pm1));
+    expect(md1).toContain('<span class="badge">');
+    expect(md1).toContain('<br>');
+    expect(md1).not.toContain('&lt;');
+
+    const ast2 = parseMarkdownAst(md1);
+    const pm2 = mdastToPm(ast2);
+    expect(pm2).toEqual(pm1);
+    expect(stringifyMarkdownAst(pmToMdast(pm2))).toBe(md1);
+
+    const strip = (blocks: ReturnType<typeof computeBlocksFromMdast>) =>
+      blocks.map(({ blockId, nodeType, plainText }) => ({ blockId, nodeType, plainText }));
+    expect(strip(computeBlocksFromPmDoc(pm1))).toEqual(strip(computeBlocksFromMdast(ast1)));
+  });
+
   const fixtureFiles = fs.readdirSync(FIXTURE_DIR).filter((f) => f.endsWith('.md')).sort();
 
   it.each(fixtureFiles)('round-trips golden fixture %s idempotently', (filename) => {

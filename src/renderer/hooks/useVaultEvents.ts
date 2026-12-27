@@ -55,8 +55,11 @@ export function useVaultEvents(): void {
                   delete s.docsByPath[c.oldRelPath];
                   existingDoc.doc.relPath = c.newRelPath;
                   existingDoc.doc.pathKey = c.newPathKey;
-                  if (typeof existingDoc.doc.frontmatter.title !== 'string') {
-                    existingDoc.doc.title = titleFromPath(c.newRelPath);
+                  // D-1 (Option A): the filename is the truth, so keep the in-memory
+                  // document in step with the frontmatter title the main process synced.
+                  existingDoc.doc.title = titleFromPath(c.newRelPath);
+                  if (existingDoc.doc.rawFrontmatter.trim()) {
+                    existingDoc.doc.frontmatter.title = existingDoc.doc.title;
                   }
                   s.docsByPath[c.newRelPath] = existingDoc;
                   if (!existingDoc.isDirty) {

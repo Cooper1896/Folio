@@ -120,7 +120,11 @@ export function computeBlocksFromMdast(root: Root): DeterministicBlock[] {
     let nodeType = mapMdastNodeType(child);
     let rawPlainText: string;
 
-    if (child.type === 'paragraph' && child.children.length === 1 && child.children[0].type === 'text') {
+    if (child.type === 'html') {
+      // Block-level raw HTML keeps empty plain text, matching the PM htmlBlock node.
+      // (Inline HTML lives inside paragraphs and is handled by extractPlainTextFromMdast.)
+      rawPlainText = '';
+    } else if (child.type === 'paragraph' && child.children.length === 1 && child.children[0].type === 'text') {
       const trimmed = child.children[0].value.trim();
       const embedMatch = /^!\[\[([^[\]\n]+?)\]\]$/.exec(trimmed);
       if (embedMatch) {
